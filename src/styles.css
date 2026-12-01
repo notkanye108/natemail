@@ -55,9 +55,11 @@
 
 /* Always-in-select cursor */
 
+/* The thread you're on: thick left bar plus a ring, visible at a glance even
+   with the mouse elsewhere. Paint-only (no layout change), so it's cheap. */
 tr.zA.natemail-cursor {
-  box-shadow: inset 4px 0 0 #0b57d0;
-  background: rgba(11, 87, 208, 0.08) !important;
+  box-shadow: inset 5px 0 0 #0b57d0, inset 0 0 0 2px rgba(11, 87, 208, 0.55) !important;
+  background: rgba(11, 87, 208, 0.1) !important;
 }
 
 tr.zA.natemail-picked {
@@ -66,6 +68,11 @@ tr.zA.natemail-picked {
 
 tr.zA.natemail-picked.natemail-cursor {
   background: rgba(11, 87, 208, 0.22) !important;
+}
+
+/* Archived, waiting for Gmail to remove it: hide it now. */
+tr.zA.natemail-archiving {
+  display: none !important;
 }
 
 /* Modals (help, pickers) */

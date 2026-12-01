@@ -22,6 +22,25 @@
   let cursorUnticked = false; // you unticked the cursor row with the mouse
   let autoPick = null; // cursor thread picked for you when you ticked another by hand
 
+  // Instant archive: rows you archived are hidden right away while Gmail does
+  // the real archive in the background. row -> time it was hidden.
+  const archiving = new Map();
+  const ARCHIVE_GIVE_UP_MS = 8000;
+
+  // True while Gmail still has rows we hid. Until they're gone, natemail
+  // doesn't tick the new cursor row, so Gmail can't archive it by mistake.
+  function archivePending() {
+    const main = dom.visibleMainArea();
+    for (const row of archiving.keys()) {
+      if (!row.isConnected || !main || !main.contains(row)) {
+        // Gmail took it out. Clear the mark, so Undo can bring it back visible.
+        row.classList.remove("natemail-archiving");
+        archiving.delete(row);
+      }
+    }
+    return archiving.size > 0;
+  }
+
   // Safety valve: if Gmail keeps refusing a tick, stop retrying instead of
   // clicking forever.
   const attempts = new Map();
@@ -36,8 +55,19 @@
     dom.setRowChecked(row, checked);
   }
 
+  // Scanning Gmail's list measures every row, which is slow on a big inbox.
+  // Share one scan across everything that runs for a single key press; it's
+  // dropped as soon as that code finishes. Anything that hides rows calls
+  // forgetRows() so the next scan sees it.
+  let rowCache = null;
   function rows() {
-    return dom.listRows();
+    if (rowCache) return rowCache;
+    rowCache = dom.listRows();
+    queueMicrotask(forgetRows);
+    return rowCache;
+  }
+  function forgetRows() {
+    rowCache = null;
   }
 
   function listActive() {
@@ -45,7 +75,7 @@
   }
 
   function isPicked(row) {
-    return picked.has(dom.rowKey(row));
+    return picked.size > 0 && picked.has(dom.rowKey(row));
   }
 
   function wanted(row) {
@@ -54,12 +84,21 @@
   }
 
   // Makes Gmail's checkboxes match what natemail wants, and draws the cursor.
-  function apply() {
-    for (const r of rows()) {
-      const key = dom.rowKey(r);
+  // Each checkbox click makes Gmail redraw its toolbar, so while you're moving
+  // with j/k (tickNow false) only the cursor is drawn. Gmail catches up when
+  // you pause, or right away before any key or click that Gmail acts on.
+  function apply(tickNow = true) {
+    const holding = archivePending();
+    const all = rows();
+    clearTimeout(tickTimer);
+    tickTimer = tickNow ? null : setTimeout(flushTicks, TICK_DELAY_MS);
+    for (const r of all) {
       r.classList.toggle("natemail-cursor", r === cursorRow);
       r.classList.toggle("natemail-picked", isPicked(r));
+      if (!tickNow) continue;
+      const key = dom.rowKey(r);
       if (wanted(r)) {
+        if (holding) continue; // ticked by `e` itself if you archive again
         managed.add(key);
         tick(r, true);
       } else if (managed.has(key)) {
@@ -69,6 +108,15 @@
     }
   }
 
+  const TICK_DELAY_MS = 150;
+  let tickTimer = null;
+  // Brings Gmail's checkboxes up to date now, if a j/k burst left them behind.
+  function flushTicks() {
+    if (tickTimer === null) return;
+    tickTimer = null;
+    apply(true);
+  }
+
   function setCursor(row, index) {
     if (row !== cursorRow) cursorUnticked = false;
     cursorRow = row;
@@ -76,19 +124,39 @@
     apply();
   }
 
+  // j/k: move the blue bar only. One list scan, two class changes.
   function moveTo(index) {
-    resync();
-    const all = rows();
+    let all = rows();
+    if (listMoved() || !cursorRow || !all.includes(cursorRow)) {
+      resync(false);
+      all = rows();
+    }
     if (all.length === 0) return;
     index = Math.max(0, Math.min(all.length - 1, index));
-    setCursor(all[index], index);
+    const row = all[index];
+    if (row !== cursorRow) {
+      cursorUnticked = false;
+      if (cursorRow) cursorRow.classList.remove("natemail-cursor");
+      row.classList.add("natemail-cursor");
+    }
+    cursorRow = row;
+    cursorIndex = index;
+    clearTimeout(tickTimer);
+    tickTimer = setTimeout(flushTicks, TICK_DELAY_MS);
     cursorRow.scrollIntoView({ block: "nearest" });
+  }
+
+  function listBase() {
+    return location.hash.replace(/\/[A-Za-z0-9_-]{12,}$/, "");
+  }
+  function listMoved() {
+    return listBase() !== lastBase;
   }
 
   // Keeps the cursor valid after Gmail changes the list or its checkboxes:
   // new mail arriving, a thread archived, selection cleared, a split opened.
-  function resync() {
-    const base = location.hash.replace(/\/[A-Za-z0-9_-]{12,}$/, "");
+  function resync(tickNow = true) {
+    const base = listBase();
     if (base !== lastBase) {
       // A different list (another split, Inbox, a search): start at the top.
       lastBase = base;
@@ -113,7 +181,7 @@
     // Forget picks for threads that are gone.
     const present = new Set(all.map(dom.rowKey));
     for (const k of picked) if (!present.has(k)) picked.delete(k);
-    apply();
+    apply(tickNow);
   }
 
   let pending = null;
@@ -121,7 +189,7 @@
     if (pending) return;
     pending = setTimeout(() => {
       pending = null;
-      resync();
+      resync(tickTimer === null); // mid j/k burst: keep Gmail's checkboxes waiting
     }, 60);
   }
 
@@ -141,8 +209,49 @@
     apply();
   }
 
-  // Mouse: clicking a thread moves the cursor there; ticking a checkbox by
-  // hand picks or unpicks that thread.
+  // Mouse, one selection model with the keyboard:
+  // - click a thread: cursor moves there and only it is selected (Gmail opens it)
+  // - Shift+click: pick every thread from the cursor to the clicked one
+  // - Ctrl/Cmd+click: pick or unpick one thread, keeping the others
+  // - tick a checkbox by hand: pick or unpick that thread
+  // Hovering changes nothing.
+  const withModifier = (e) => e.shiftKey || e.ctrlKey || e.metaKey;
+
+  function rowUnder(e) {
+    if (!e.isTrusted || !e.target.closest) return null; // ignore natemail's own clicks
+    const row = e.target.closest("tr.zA");
+    if (!row || e.target.closest('[role="checkbox"]')) return null;
+    return row;
+  }
+
+  // Shift/Ctrl/Cmd+click on a thread is natemail's: keep Gmail from opening
+  // it or selecting text.
+  function blockModifierClick(e) {
+    if (withModifier(e) && rowUnder(e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }
+
+  function modifierClick(e, row, index, all) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    autoPick = null;
+    if (e.shiftKey) {
+      const from = cursorRow && all.includes(cursorRow) ? all.indexOf(cursorRow) : index;
+      const [a, b] = from < index ? [from, index] : [index, from];
+      for (let i = a; i <= b; i++) picked.add(dom.rowKey(all[i]));
+    } else {
+      // The first Ctrl+click keeps the thread you were on, too.
+      if (picked.size === 0 && cursorRow && cursorRow !== row && !cursorUnticked) picked.add(dom.rowKey(cursorRow));
+      const key = dom.rowKey(row);
+      if (picked.has(key)) picked.delete(key);
+      else picked.add(key);
+    }
+    setCursor(row, index);
+    row.scrollIntoView({ block: "nearest" });
+  }
+
   function onMouseClick(e) {
     if (!e.isTrusted) return; // ignore natemail's own clicks
     const row = e.target.closest && e.target.closest("tr.zA");
@@ -151,6 +260,20 @@
     const index = all.indexOf(row);
     if (index === -1) return;
     const onCheckbox = Boolean(e.target.closest('[role="checkbox"]'));
+    if (!onCheckbox && withModifier(e)) return modifierClick(e, row, index, all);
+    if (!onCheckbox) {
+      // A plain click means "this one": drop earlier picks right away, so
+      // a quick `e` can't archive threads you picked before.
+      // Only draw now; Gmail's checkboxes follow once Gmail has handled the
+      // click (or right away if you press a key).
+      picked.clear();
+      autoPick = null;
+      if (row !== cursorRow) cursorUnticked = false;
+      cursorRow = row;
+      cursorIndex = index;
+      apply(false);
+      row.scrollIntoView({ block: "nearest" });
+    }
 
     // Let Gmail toggle the box first, then read what it did.
     setTimeout(() => {
@@ -177,8 +300,8 @@
           if (picked.size === 1 && picked.has(autoPick)) picked.clear();
         }
         apply();
-      } else {
-        setCursor(row, index);
+      } else if (!row.isConnected) {
+        resync(); // Gmail redrew the list as it opened the thread
       }
     }, 0);
   }
@@ -206,6 +329,12 @@
       });
       window.addEventListener("hashchange", scheduleResync);
       document.addEventListener("click", onMouseClick, true);
+      document.addEventListener("mousedown", blockModifierClick, true);
+      document.addEventListener("mouseup", blockModifierClick, true);
+      // Before Gmail acts on a key (#, l, v, Shift+I...) or a click, give it
+      // the up-to-date checkboxes. natemail's own keys (j, k) never get here.
+      window.addEventListener("keydown", flushTicks, true);
+      window.addEventListener("mousedown", flushTicks, true);
       resync();
     },
   };
@@ -231,15 +360,94 @@
   };
   keys.register({ key: "Enter", label: "Enter / o", help: "Open thread", when: () => listActive(), run: open });
   keys.register({ key: "o", when: () => listActive(), run: open });
+  // Hides archived rows and moves the cursor to the next thread, without
+  // waiting for Gmail. Runs on the next frame, after Gmail has read the key
+  // or click, so Gmail archives exactly the rows it had ticked.
+  function hideArchived(targets) {
+    if (targets.length === 0) return;
+    requestAnimationFrame(() => {
+      const before = rows();
+      const first = Math.min(...targets.map((r) => before.indexOf(r)).filter((i) => i >= 0));
+      const now = Date.now();
+      for (const r of targets) {
+        r.classList.add("natemail-archiving");
+        archiving.set(r, now);
+      }
+      forgetRows();
+      picked.clear();
+      autoPick = null;
+      const after = rows();
+      if (after.length > 0) {
+        const index = Math.min(Number.isFinite(first) ? first : cursorIndex, after.length - 1);
+        if (after[index] !== cursorRow) cursorUnticked = false;
+        cursorRow = after[index];
+        cursorIndex = index;
+        cursorRow.scrollIntoView({ block: "nearest" });
+      } else {
+        cursorRow = null;
+      }
+      apply();
+      setTimeout(() => giveUp(targets), ARCHIVE_GIVE_UP_MS);
+    });
+  }
+
+  // If Gmail never removed a row we hid, show it again and say so.
+  function giveUp(targets) {
+    archivePending();
+    const stuck = targets.filter((r) => archiving.has(r));
+    if (stuck.length === 0) return;
+    for (const r of stuck) {
+      r.classList.remove("natemail-archiving");
+      archiving.delete(r);
+    }
+    forgetRows();
+    resync();
+    const n = stuck.length;
+    natemail.toast(`Gmail hasn't archived ${n === 1 ? "this thread" : n + " threads"} yet, so ${n === 1 ? "it's" : "they're"} back in the list.`, {
+      error: true,
+      ms: 5000,
+    });
+  }
+
+  // Gmail's Undo (its toast button, or `z`) puts rows back. Show any we hid.
+  function unhideAll() {
+    for (const r of archiving.keys()) r.classList.remove("natemail-archiving");
+    for (const r of document.querySelectorAll("tr.zA.natemail-archiving")) r.classList.remove("natemail-archiving");
+    archiving.clear();
+    forgetRows();
+    scheduleResync();
+  }
+  keys.register({ key: "z", passThrough: true, when: () => archiving.size > 0, run: unhideAll });
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!e.isTrusted || !e.target.closest) return;
+      const el = e.target.closest('[role="button"], [role="link"], button, a, span');
+      if (archiving.size > 0 && el && /^\s*undo\s*$/i.test(el.textContent)) {
+        unhideAll();
+        return;
+      }
+      // Gmail's toolbar Archive button: it archives the ticked rows.
+      const archiveBtn = e.target.closest('[role="button"][aria-label^="Archive"], [role="button"][data-tooltip^="Archive"]');
+      if (archiveBtn && listActive()) hideArchived(rows().filter(dom.isRowChecked));
+    },
+    true
+  );
+
   // `e` is Gmail's own archive. Right before Gmail sees the key, make sure the
-  // checkboxes are exactly what natemail shows.
+  // checkboxes are exactly what natemail shows, then hide those rows at once.
   keys.register({
     key: "e",
     passThrough: true,
     when: listActive,
     run: () => {
       resync();
-      for (const r of rows()) if (wanted(r)) dom.setRowChecked(r, true);
+      const targets = rows().filter(wanted);
+      for (const r of targets) {
+        managed.add(dom.rowKey(r));
+        dom.setRowChecked(r, true);
+      }
+      hideArchived(targets);
     },
   });
 })();

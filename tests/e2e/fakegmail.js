@@ -1,11 +1,15 @@
 // A stand-in for Gmail's page: just the parts natemail touches.
-module.exports = function fakeGmail(n = 6) {
+// opts.archiveDelay: ms Gmail takes to remove archived rows (0 = instantly).
+// opts.archiveFails: Gmail never removes them.
+module.exports = function fakeGmail(n = 6, opts = {}) {
+  const archiveDelay = opts.archiveDelay || 0;
+  const archiveFails = Boolean(opts.archiveFails);
   const people = [
     ['alerts@datadoghq.com', 'Datadog'], ['noreply@news.bloomberg.com', 'Matt Levine'],
     ['help@pylon.example', 'Support'], ['ceo@customer.com', 'Customer CEO'],
     ['team@quo.com', 'Quo'], ['friend@gmail.com', 'Friend'],
   ];
-  const rows = people.slice(0, n).map(([email, name], i) => `
+  const rows = Array.from({ length: n }, (_, i) => people[i % people.length]).map(([email, name], i) => `
     <tr class="zA" style="height:32px"><td><div role="checkbox" aria-checked="false" class="cb">☐</div></td>
     <td><span email="${email}" name="${name}">${name}</span>${i === 2 ? '<span email="ceo@customer.com" name="CEO">, CEO</span>' : ''}</td>
     <td class="xT"><span data-thread-id="#thread-f:${1000 + i}">Subject ${i}</span></td></tr>`).join('');
@@ -68,7 +72,24 @@ module.exports = function fakeGmail(n = 6) {
     document.addEventListener('keydown', (e) => {
       if (e.target.closest('input')) return;
       window.gmailKeys.push(e.key);
-      if (e.key === 'e') {
+      if (e.key === 'e' && ${archiveDelay > 0 || archiveFails}) {
+        // Slow Gmail: remember what was ticked, remove it later, offer Undo.
+        const gone = [...document.querySelectorAll('tr.zA')].filter((r) => r.querySelector('.cb').getAttribute('aria-checked') === 'true');
+        window.archived = (window.archived || []).concat(gone.map((r) => r.querySelector('.xT').textContent));
+        if (!${archiveFails}) setTimeout(() => {
+          const list = document.getElementById('list');
+          const places = gone.map((r) => [r, r.nextSibling]);
+          gone.forEach((r) => r.remove());
+          const t = document.createElement('div'); t.className = 'fake-toast';
+          t.innerHTML = 'Conversation archived. <span role="button" id="undo">Undo</span>';
+          document.body.append(t);
+          t.querySelector('#undo').addEventListener('click', () => {
+            for (const [r, next] of places.reverse()) list.querySelector('tbody').insertBefore(r, next && next.isConnected ? next : null);
+            t.remove();
+          });
+        }, ${archiveDelay});
+        setTimeout(() => document.querySelectorAll('.cb').forEach((c) => { c.setAttribute('aria-checked', 'false'); c.textContent = '☐'; }), 150);
+      } else if (e.key === 'e') {
         document.querySelectorAll('tr.zA').forEach((r) => { if (r.querySelector('.cb').getAttribute('aria-checked') === 'true') r.remove(); });
         // Like real Gmail: a moment after an action, it clears every checkbox.
         setTimeout(() => document.querySelectorAll('.cb').forEach((c) => { c.setAttribute('aria-checked', 'false'); c.textContent = '☐'; }), 150);
