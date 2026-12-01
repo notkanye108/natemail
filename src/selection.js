@@ -22,23 +22,83 @@
   let cursorUnticked = false; // you unticked the cursor row with the mouse
   let autoPick = null; // cursor thread picked for you when you ticked another by hand
 
-  // Instant archive: rows you archived are hidden right away while Gmail does
-  // the real archive in the background. row -> time it was hidden.
+  // Instant archive: threads you archived are hidden right away while Gmail
+  // does the real archive in the background. They're hidden by thread id with
+  // a style rule, not by a mark on the row: Gmail redraws its rows from
+  // scratch (a new <tr>, classes reset), and a mark on the old row is lost,
+  // which made archived threads pop back up for a second or two.
+  // thread id -> { goneAt: when Gmail dropped it, confirmed: Gmail said "archived" }
   const archiving = new Map();
   const ARCHIVE_GIVE_UP_MS = 8000;
+  const ARCHIVE_FORGET_MS = 30000; // keep hiding this long after Gmail drops it
+  let archiveStyle = null;
 
-  // True while Gmail still has rows we hid. Until they're gone, natemail
+  const ids = (key) => {
+    const v = CSS.escape(key);
+    return [`[data-thread-id="${v}"]`, `[data-legacy-thread-id="${v}"]`];
+  };
+  // The thread's id inside a list row (is Gmail still listing it?).
+  const listedSelector = (key) => ids(key).map((s) => `tr.zA ${s}`).join(", ");
+  // The list row holding the thread (what the style rule hides).
+  const rowSelector = (key) => ids(key).map((s) => `tr.zA:has(${s})`).join(", ");
+
+  function paintArchiving() {
+    if (!archiveStyle) {
+      archiveStyle = document.createElement("style");
+      archiveStyle.id = "natemail-archiving";
+    }
+    if (!archiveStyle.isConnected) (document.head || document.documentElement).append(archiveStyle);
+    const keys = [...archiving.keys()];
+    archiveStyle.textContent = keys.length ? keys.map(rowSelector).join(",\n") + " { display: none !important; }" : "";
+    forgetRows();
+  }
+
+  // True while Gmail still lists threads we hid. Until they're gone, natemail
   // doesn't tick the new cursor row, so Gmail can't archive it by mistake.
   function archivePending() {
+    if (archiving.size === 0) return false;
     const main = dom.visibleMainArea();
-    for (const row of archiving.keys()) {
-      if (!row.isConnected || !main || !main.contains(row)) {
-        // Gmail took it out. Clear the mark, so Undo can bring it back visible.
-        row.classList.remove("natemail-archiving");
-        archiving.delete(row);
+    const now = Date.now();
+    let waiting = false;
+    let changed = false;
+    for (const [key, a] of archiving) {
+      const listed = main && main.querySelector(listedSelector(key));
+      if (!listed && !a.goneAt) a.goneAt = now;
+      if (listed && !a.goneAt) waiting = true;
+      if (a.goneAt && now - a.goneAt > ARCHIVE_FORGET_MS) {
+        archiving.delete(key);
+        changed = true;
       }
     }
-    return archiving.size > 0;
+    if (changed) paintArchiving();
+    return waiting;
+  }
+
+  // Gmail says "Conversation archived" when the archive went through. Watch
+  // for it, so a row Gmail is slow to remove isn't mistaken for a failure.
+  let confirmWatch = null;
+  function watchForConfirmation() {
+    if (confirmWatch) return;
+    confirmWatch = new MutationObserver((records) => {
+      for (const rec of records) {
+        const nodes = rec.type === "characterData" ? [rec.target] : rec.addedNodes;
+        for (const n of nodes) {
+          const el = n.nodeType === 1 ? n : n.parentElement;
+          if (!el || el.closest("tr, table") || (el.querySelector && el.querySelector("tr"))) continue;
+          const text = n.textContent || "";
+          if (text.length < 300 && /\barchived\b/i.test(text)) {
+            for (const a of archiving.values()) a.confirmed = true;
+            stopConfirmationWatch();
+            return;
+          }
+        }
+      }
+    });
+    confirmWatch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+  function stopConfirmationWatch() {
+    if (confirmWatch) confirmWatch.disconnect();
+    confirmWatch = null;
   }
 
   // Safety valve: if Gmail keeps refusing a tick, stop retrying instead of
@@ -164,6 +224,12 @@
       cursorIndex = 0;
       picked.clear();
       managed.clear();
+      // Another list may rightly show a thread you archived (All Mail, a search).
+      if (archiving.size > 0) {
+        archiving.clear();
+        stopConfirmationWatch();
+        paintArchiving();
+      }
     }
     const all = rows();
     if (all.length === 0) {
@@ -361,46 +427,57 @@
   keys.register({ key: "Enter", label: "Enter / o", help: "Open thread", when: () => listActive(), run: open });
   keys.register({ key: "o", when: () => listActive(), run: open });
   // Hides archived rows and moves the cursor to the next thread, without
-  // waiting for Gmail. Runs on the next frame, after Gmail has read the key
-  // or click, so Gmail archives exactly the rows it had ticked.
+  // waiting for Gmail. Runs right away, inside the key press, so a second `e`
+  // straight after already sees the new cursor. Safe before Gmail handles the
+  // key: Gmail archives by its checkboxes, and natemail doesn't tick the new
+  // cursor row until Gmail has removed the archived ones.
   function hideArchived(targets) {
     if (targets.length === 0) return;
-    requestAnimationFrame(() => {
-      const before = rows();
-      const first = Math.min(...targets.map((r) => before.indexOf(r)).filter((i) => i >= 0));
-      const now = Date.now();
-      for (const r of targets) {
-        r.classList.add("natemail-archiving");
-        archiving.set(r, now);
+    const before = rows();
+    const first = Math.min(...targets.map((r) => before.indexOf(r)).filter((i) => i >= 0));
+    const keys = [];
+    for (const r of targets) {
+      const key = dom.rowKey(r);
+      if (typeof key !== "string") {
+        r.classList.add("natemail-archiving"); // a row with no thread id: mark the row itself
+        continue;
       }
-      forgetRows();
-      picked.clear();
-      autoPick = null;
-      const after = rows();
-      if (after.length > 0) {
-        const index = Math.min(Number.isFinite(first) ? first : cursorIndex, after.length - 1);
-        if (after[index] !== cursorRow) cursorUnticked = false;
-        cursorRow = after[index];
-        cursorIndex = index;
-        cursorRow.scrollIntoView({ block: "nearest" });
-      } else {
-        cursorRow = null;
-      }
-      apply();
-      setTimeout(() => giveUp(targets), ARCHIVE_GIVE_UP_MS);
-    });
+      keys.push(key);
+      archiving.set(key, { goneAt: null, confirmed: false });
+    }
+    paintArchiving();
+    if (keys.length) watchForConfirmation();
+    picked.clear();
+    autoPick = null;
+    const after = rows();
+    if (after.length > 0) {
+      const index = Math.min(Number.isFinite(first) ? first : cursorIndex, after.length - 1);
+      if (after[index] !== cursorRow) cursorUnticked = false;
+      cursorRow = after[index];
+      cursorIndex = index;
+      cursorRow.scrollIntoView({ block: "nearest" });
+    } else {
+      cursorRow = null;
+    }
+    apply();
+    setTimeout(() => giveUp(keys), ARCHIVE_GIVE_UP_MS);
   }
 
-  // If Gmail never removed a row we hid, show it again and say so.
-  function giveUp(targets) {
+  // If Gmail still lists a thread we hid and never said "archived", show it
+  // again and say so.
+  function giveUp(keys) {
     archivePending();
-    const stuck = targets.filter((r) => archiving.has(r));
+    const stuck = keys.filter((k) => {
+      const a = archiving.get(k);
+      return a && !a.goneAt && !a.confirmed;
+    });
     if (stuck.length === 0) return;
-    for (const r of stuck) {
-      r.classList.remove("natemail-archiving");
-      archiving.delete(r);
+    for (const k of stuck) {
+      archiving.delete(k);
+      for (const r of document.querySelectorAll(rowSelector(k))) r.classList.remove("natemail-archiving");
     }
-    forgetRows();
+    if (![...archiving.values()].some((a) => !a.confirmed)) stopConfirmationWatch();
+    paintArchiving();
     resync();
     const n = stuck.length;
     natemail.toast(`Gmail hasn't archived ${n === 1 ? "this thread" : n + " threads"} yet, so ${n === 1 ? "it's" : "they're"} back in the list.`, {
@@ -411,19 +488,20 @@
 
   // Gmail's Undo (its toast button, or `z`) puts rows back. Show any we hid.
   function unhideAll() {
-    for (const r of archiving.keys()) r.classList.remove("natemail-archiving");
     for (const r of document.querySelectorAll("tr.zA.natemail-archiving")) r.classList.remove("natemail-archiving");
     archiving.clear();
-    forgetRows();
+    stopConfirmationWatch();
+    paintArchiving();
     scheduleResync();
   }
-  keys.register({ key: "z", passThrough: true, when: () => archiving.size > 0, run: unhideAll });
+  const anyHidden = () => archiving.size > 0 || Boolean(document.querySelector("tr.zA.natemail-archiving"));
+  keys.register({ key: "z", passThrough: true, when: anyHidden, run: unhideAll });
   document.addEventListener(
     "click",
     (e) => {
       if (!e.isTrusted || !e.target.closest) return;
       const el = e.target.closest('[role="button"], [role="link"], button, a, span');
-      if (archiving.size > 0 && el && /^\s*undo\s*$/i.test(el.textContent)) {
+      if (el && anyHidden() && /^\s*undo\s*$/i.test(el.textContent)) {
         unhideAll();
         return;
       }

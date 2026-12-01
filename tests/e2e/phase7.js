@@ -18,14 +18,18 @@ const state = (page) => page.$$eval('tr.zA', rs => rs.filter(r => r.getClientRec
     await page.evaluate(() => {
       window.hiddenAfter = null;
       const row = document.querySelector('tr.zA');
-      document.addEventListener('keydown', () => { window.keyAt = performance.now(); }, { capture: true, once: true });
-      new MutationObserver((_, o) => { if (row.classList.contains('natemail-archiving')) { window.hiddenAfter = performance.now() - window.keyAt; o.disconnect(); } })
-        .observe(row, { attributes: true, attributeFilter: ['class'] });
+      // natemail's key handler runs first; this runs right after it, in the
+      // same key press. Hidden = the row no longer takes up space.
+      document.addEventListener('keydown', () => {
+        const at = performance.now();
+        const look = () => { if (row.getClientRects().length === 0) window.hiddenAfter = performance.now() - at; else requestAnimationFrame(look); };
+        look();
+      }, { capture: true, once: true });
     });
     await page.keyboard.press('e');
     await page.waitForFunction(() => window.hiddenAfter !== null);
     const ms = Math.round(await page.evaluate(() => window.hiddenAfter));
-    check(ms < 50, `e: row hidden ${ms}ms after the key press, while Gmail is still working`);
+    check(ms < 50, `e: row hidden ${ms === 0 ? 'within the key press itself' : ms + 'ms after the key press'}, while Gmail is still working`);
     check((await state(page)) === '>1  2  3  4  5', 'cursor moved to the next thread at once: ' + (await state(page)));
 
     await page.waitForTimeout(2300);
@@ -52,6 +56,36 @@ const state = (page) => page.$$eval('tr.zA', rs => rs.filter(r => r.getClientRec
     const got = [...new Set(await page.evaluate(() => window.archived))].sort();
     check(JSON.stringify(got) === JSON.stringify(['Subject 0', 'Subject 1', 'Subject 2', 'Subject 3', 'Subject 4']), 'Gmail archived exactly those 5: ' + got.join(', '));
     check((await page.$$('tr.zA')).length === 1, 'and removed them');
+    check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
+    await ctx.close();
+  }
+
+  // ---- Gmail redraws its rows mid-archive (what real Gmail does) ----
+  {
+    const { ctx, page } = await launch(fakeGmail(6, { archiveDelay: 2000, redraw: true }));
+    await page.waitForSelector('tr.natemail-cursor');
+    await page.waitForTimeout(300);
+    await page.keyboard.press('e');
+    await page.waitForTimeout(100);
+    check((await state(page)) === '>1  2  3  4  5', 'redraw: row hidden at once: ' + (await state(page)));
+    const seen = new Set();
+    for (let t = 0; t < 2400; t += 100) { seen.add(await state(page)); await page.waitForTimeout(100); }
+    check([...seen].every((s) => !/0/.test(s)), 'it never pops back while Gmail redraws and finishes: ' + [...seen].join(' | '));
+    check((await page.$$('tr.zA')).length === 5, 'Gmail removed it for real');
+    check(!(await page.$('.natemail-toast--error')), 'no error message');
+    check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
+    await ctx.close();
+  }
+
+  // ---- Gmail confirms "archived" but keeps the row: stays hidden, no error ----
+  {
+    const { ctx, page } = await launch(fakeGmail(6, { keepsRow: true }));
+    await page.waitForSelector('tr.natemail-cursor');
+    await page.waitForTimeout(300);
+    await page.keyboard.press('e');
+    await page.waitForTimeout(8600);
+    check((await state(page)) === '>1  2  3  4  5', 'confirmed by Gmail: still hidden after 8s: ' + (await state(page)));
+    check(!(await page.$('.natemail-toast--error')), 'and no false error');
     check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
     await ctx.close();
   }

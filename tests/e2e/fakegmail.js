@@ -1,9 +1,14 @@
 // A stand-in for Gmail's page: just the parts natemail touches.
 // opts.archiveDelay: ms Gmail takes to remove archived rows (0 = instantly).
-// opts.archiveFails: Gmail never removes them.
+// opts.archiveFails: Gmail never removes them and says nothing.
+// opts.redraw: like real Gmail, 300ms after archiving it rebuilds every row
+//   as a brand-new <tr> (natemail's marks on the old rows are gone).
+// opts.keepsRow: Gmail says "Conversation archived" but leaves the row.
 module.exports = function fakeGmail(n = 6, opts = {}) {
   const archiveDelay = opts.archiveDelay || 0;
-  const archiveFails = Boolean(opts.archiveFails);
+  const archiveFails = Boolean(opts.archiveFails || opts.keepsRow);
+  const redraw = Boolean(opts.redraw);
+  const keepsRow = Boolean(opts.keepsRow);
   const people = [
     ['alerts@datadoghq.com', 'Datadog'], ['noreply@news.bloomberg.com', 'Matt Levine'],
     ['help@pylon.example', 'Support'], ['ceo@customer.com', 'Customer CEO'],
@@ -74,13 +79,23 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
       window.gmailKeys.push(e.key);
       if (e.key === 'e' && ${archiveDelay > 0 || archiveFails}) {
         // Slow Gmail: remember what was ticked, remove it later, offer Undo.
-        const gone = [...document.querySelectorAll('tr.zA')].filter((r) => r.querySelector('.cb').getAttribute('aria-checked') === 'true');
-        window.archived = (window.archived || []).concat(gone.map((r) => r.querySelector('.xT').textContent));
+        const tid = (r) => r.querySelector('[data-thread-id]').getAttribute('data-thread-id');
+        const checkedRows = [...document.querySelectorAll('tr.zA')].filter((r) => r.querySelector('.cb').getAttribute('aria-checked') === 'true');
+        const goneIds = new Set(checkedRows.map(tid));
+        window.archived = (window.archived || []).concat(checkedRows.map((r) => r.querySelector('.xT').textContent));
+        if (${redraw}) setTimeout(() => {
+          document.querySelectorAll('tr.zA').forEach((r) => { const c = r.cloneNode(true); c.className = 'zA'; c.removeAttribute('style'); c.style.height = '32px'; r.replaceWith(c); });
+        }, 300);
+        if (${keepsRow}) setTimeout(() => {
+          const t = document.createElement('div'); t.className = 'fake-toast'; t.setAttribute('role', 'alert');
+          t.textContent = 'Conversation archived.'; document.body.append(t);
+        }, 500);
         if (!${archiveFails}) setTimeout(() => {
           const list = document.getElementById('list');
+          const gone = [...document.querySelectorAll('tr.zA')].filter((r) => goneIds.has(tid(r)));
           const places = gone.map((r) => [r, r.nextSibling]);
           gone.forEach((r) => r.remove());
-          const t = document.createElement('div'); t.className = 'fake-toast';
+          const t = document.createElement('div'); t.className = 'fake-toast'; t.setAttribute('role', 'alert');
           t.innerHTML = 'Conversation archived. <span role="button" id="undo">Undo</span>';
           document.body.append(t);
           t.querySelector('#undo').addEventListener('click', () => {
