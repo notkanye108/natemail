@@ -1,12 +1,17 @@
 // A stand-in for Gmail's page: just the parts natemail touches.
 // opts.archiveDelay: ms Gmail takes to remove archived rows (0 = instantly).
 // opts.archiveFails: Gmail never removes them and says nothing.
+// opts.archiveError: Gmail tries, fails, and shows an error notice; the rows
+//   stay. (A confirmed failure — different from archiveFails' silence.)
 // opts.redraw: like real Gmail, 300ms after archiving it rebuilds every row
 //   as a brand-new <tr> (natemail's marks on the old rows are gone).
 // opts.keepsRow: Gmail says "Conversation archived" but leaves the row.
+// window.archiveCalls records every archive Gmail is asked to do, as one
+// entry (an array of subjects) per call, whichever way it was triggered.
 module.exports = function fakeGmail(n = 6, opts = {}) {
   const archiveDelay = opts.archiveDelay || 0;
   const archiveFails = Boolean(opts.archiveFails || opts.keepsRow);
+  const archiveError = Boolean(opts.archiveError);
   const redraw = Boolean(opts.redraw);
   const keepsRow = Boolean(opts.keepsRow);
   const people = [
@@ -24,11 +29,14 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
   <script>
     window.gmailKeys = [];
     window.snoozed = [];
+    window.archiveCalls = [];
     // Fake Snooze: menu, then an optional "Pick date & time" dialog.
     const snoozeChecked = (label) => {
+      const done = [];
       document.querySelectorAll('tr.zA').forEach((r) => {
-        if (r.querySelector('.cb').getAttribute('aria-checked') === 'true') { snoozed.push(r.querySelector('.xT').textContent + ' @ ' + label); r.remove(); }
+        if (r.querySelector('.cb').getAttribute('aria-checked') === 'true') { snoozed.push(r.querySelector('.xT').textContent + ' @ ' + label); if (label === 'archived') done.push(r.querySelector('.xT').textContent); r.remove(); }
       });
+      if (label === 'archived') window.archiveCalls.push(done);
       document.querySelectorAll('.fake-pop').forEach((x) => x.remove());
     };
     // Fake reading-pane switch: a menu of No split / Vertical / Horizontal.
@@ -77,12 +85,14 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
     document.addEventListener('keydown', (e) => {
       if (e.target.closest('input')) return;
       window.gmailKeys.push(e.key);
-      if (e.key === 'e' && ${archiveDelay > 0 || archiveFails}) {
+      if (e.key === 'e' && ${archiveDelay > 0 || archiveFails || archiveError}) {
         // Slow Gmail: remember what was ticked, remove it later, offer Undo.
         const tid = (r) => r.querySelector('[data-thread-id]').getAttribute('data-thread-id');
         const checkedRows = [...document.querySelectorAll('tr.zA')].filter((r) => r.querySelector('.cb').getAttribute('aria-checked') === 'true');
         const goneIds = new Set(checkedRows.map(tid));
-        window.archived = (window.archived || []).concat(checkedRows.map((r) => r.querySelector('.xT').textContent));
+        const subjects = checkedRows.map((r) => r.querySelector('.xT').textContent);
+        window.archiveCalls.push(subjects);
+        if (!${archiveError}) window.archived = (window.archived || []).concat(subjects);
         if (${redraw}) setTimeout(() => {
           document.querySelectorAll('tr.zA').forEach((r) => { const c = r.cloneNode(true); c.className = 'zA'; c.removeAttribute('style'); c.style.height = '32px'; r.replaceWith(c); });
         }, 300);
@@ -90,7 +100,11 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
           const t = document.createElement('div'); t.className = 'fake-toast'; t.setAttribute('role', 'alert');
           t.textContent = 'Conversation archived.'; document.body.append(t);
         }, 500);
-        if (!${archiveFails}) setTimeout(() => {
+        if (${archiveError}) setTimeout(() => {
+          const t = document.createElement('div'); t.className = 'fake-toast'; t.setAttribute('role', 'alert');
+          t.textContent = 'Oops, something went wrong. This conversation was not archived.'; document.body.append(t);
+        }, 600);
+        if (!${archiveFails} && !${archiveError}) setTimeout(() => {
           const list = document.getElementById('list');
           const gone = [...document.querySelectorAll('tr.zA')].filter((r) => goneIds.has(tid(r)));
           const places = gone.map((r) => [r, r.nextSibling]);
@@ -105,7 +119,10 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
         }, ${archiveDelay});
         setTimeout(() => document.querySelectorAll('.cb').forEach((c) => { c.setAttribute('aria-checked', 'false'); c.textContent = '☐'; }), 150);
       } else if (e.key === 'e') {
-        document.querySelectorAll('tr.zA').forEach((r) => { if (r.querySelector('.cb').getAttribute('aria-checked') === 'true') r.remove(); });
+        const done = [];
+        document.querySelectorAll('tr.zA').forEach((r) => { if (r.querySelector('.cb').getAttribute('aria-checked') === 'true') { done.push(r.querySelector('.xT').textContent); r.remove(); } });
+        window.archiveCalls.push(done);
+        window.archived = (window.archived || []).concat(done);
         // Like real Gmail: a moment after an action, it clears every checkbox.
         setTimeout(() => document.querySelectorAll('.cb').forEach((c) => { c.setAttribute('aria-checked', 'false'); c.textContent = '☐'; }), 150);
       }

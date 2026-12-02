@@ -18,6 +18,26 @@
   background: #b3261e;
 }
 
+/* Natemail's own Undo toast: unlike the plain toast, this one takes clicks. */
+
+.natemail-undo-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.natemail-undo-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #8ab4f8;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* Split inbox tab bar */
 
 .natemail-tabs {

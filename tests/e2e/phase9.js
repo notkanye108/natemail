@@ -47,9 +47,12 @@ const fakeGmail = require('./fakegmail');
   check((await ticked()) === '10', 'plain click 10: only 10 selected now: ' + (await ticked()));
   await page.keyboard.press('e');
   await settle();
-  const left = await page.$$eval('tr.zA .xT', (xs) => xs.map((x) => x.textContent.replace('Subject ', '')));
-  check(!left.includes('10') && left.length === 29, 'e archives the clicked thread (10) only');
+  const left = await page.$$eval('tr.zA', (rs) => rs.filter((r) => r.getClientRects().length > 0).map((r) => r.querySelector('.xT').textContent.replace('Subject ', '')));
+  check(!left.includes('10') && left.length === 29, 'e hides the clicked thread (10) only, at once');
   check((await cursor()) === '11', 'and the cursor moves to the next one (11): ' + (await cursor()));
+  await page.waitForFunction(() => document.querySelectorAll('tr.zA').length === 29, null, { timeout: 12000, polling: 100 });
+  const leftAll = await page.$$eval('tr.zA .xT', (xs) => xs.map((x) => x.textContent.replace('Subject ', '')));
+  check(!leftAll.includes('10') && leftAll.length === 29, 'once the Undo window closes, Gmail has archived 10 for real');
 
   // Picks with s, then a click and an immediate e: only the clicked thread goes
   await page.keyboard.press('s'); await page.keyboard.press('j'); await page.keyboard.press('s');
@@ -58,8 +61,11 @@ const fakeGmail = require('./fakegmail');
   await page.click(row(15) + ' .xT');
   await page.keyboard.press('e');
   await settle();
-  const left2 = await page.$$eval('tr.zA .xT', (xs) => xs.map((x) => x.textContent.replace('Subject ', '')));
-  check(!left2.includes('15') && left2.includes('11') && left2.includes('12') && left2.length === 28, 'click 15 then e at once: 15 archived, the old picks 11/12 are not');
+  const left2 = await page.$$eval('tr.zA', (rs) => rs.filter((r) => r.getClientRects().length > 0).map((r) => r.querySelector('.xT').textContent.replace('Subject ', '')));
+  check(!left2.includes('15') && left2.includes('11') && left2.includes('12') && left2.length === 28, 'click 15 then e at once: 15 hidden, the old picks 11/12 are not');
+  await page.waitForFunction(() => document.querySelectorAll('tr.zA').length === 28, null, { timeout: 12000, polling: 100 });
+  const left2All = await page.$$eval('tr.zA .xT', (xs) => xs.map((x) => x.textContent.replace('Subject ', '')));
+  check(!left2All.includes('15') && left2All.includes('11') && left2All.includes('12') && left2All.length === 28, 'once the window closes, Gmail archived 15 only');
 
   // Ctrl+click from plain cursor mode keeps the cursor thread too
   await page.click(row(1) + ' .xT');

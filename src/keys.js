@@ -47,7 +47,10 @@
       cmd ? Boolean(x.cmd) && x.key.toLowerCase() === e.key.toLowerCase() : !x.cmd && x.key === e.key;
     const b = bindings.find((x) => matches(x) && (!x.when || x.when()));
     if (!b) return;
-    if (!b.passThrough) {
+    // `passThrough` may be a function, for keys that are only sometimes
+    // handed to Gmail (see the archive flush in selection.js).
+    const passThrough = typeof b.passThrough === "function" ? b.passThrough(e) : b.passThrough;
+    if (!passThrough) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }

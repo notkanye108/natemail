@@ -6,6 +6,9 @@ const { launch, check } = require('./harness');
   const state = () => page.$$eval('tr.zA', rs => rs.map(r => (r.classList.contains('natemail-cursor') ? '>' : ' ') + (r.querySelector('.cb').getAttribute('aria-checked') === 'true' ? 'x' : '.') + r.querySelector('.xT').textContent.slice(-1)).join(' '));
   const settle = () => page.waitForTimeout(350);
   const expect = async (want, msg) => { await settle(); const got = await state(); check(got === want, `${msg}: ${got}`); };
+  // `e` now holds the archive for natemail's 5s Undo window before Gmail
+  // removes the rows; wait for that to finish before reading state.
+  const archiveDone = (rowsLeft) => page.waitForFunction((n) => document.querySelectorAll('tr.zA').length === n && !document.querySelector('.natemail-undo-toast'), rowsLeft, { polling: 100, timeout: 15000 });
 
   await page.waitForSelector('tr.natemail-cursor');
   await expect('>x0  .1  .2  .3  .4  .5', 'first thread has the cursor and is ticked');
@@ -16,8 +19,10 @@ const { launch, check } = require('./harness');
   check(!(await page.evaluate(() => gmailKeys)).some(k => k === 'j' || k === 'k'), 'Gmail never sees j/k');
 
   await page.keyboard.press('e');
+  await archiveDone(5);
   await expect(' .0 >x2  .3  .4  .5', 'e archives; next thread is ticked even after Gmail clears checkboxes');
   await page.keyboard.press('e');
+  await archiveDone(4);
   await expect(' .0 >x3  .4  .5', 'e again works straight away, no s needed');
 
   // Picking
@@ -31,6 +36,7 @@ const { launch, check } = require('./harness');
   await expect(' .0  x3 >.4  .5', 's again unpicks it');
   await page.keyboard.press('s');
   await page.keyboard.press('e');
+  await archiveDone(2);
   await expect(' .0 >x5', 'e archives both picked threads; back to cursor mode');
 
   await page.keyboard.press('k'); await page.keyboard.press('s'); await page.keyboard.press('j'); await page.keyboard.press('s');
