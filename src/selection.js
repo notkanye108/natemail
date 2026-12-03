@@ -323,6 +323,12 @@
       cursorRow = null;
       cursorIndex = 0;
       picked.clear();
+      // Untick what natemail ticked before forgetting it. Gmail can keep the
+      // same rows (and their ticks) across lists, and a leftover tick would
+      // ride along with the next archive or snooze unseen.
+      for (const r of dom.listRows()) {
+        if (managed.has(dom.rowKey(r)) && dom.isRowChecked(r)) dom.setRowChecked(r, false);
+      }
       managed.clear();
       forgetRows();
       // A pending archive belongs to the old list: cancel it, don't send it.
