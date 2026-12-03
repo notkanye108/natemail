@@ -71,6 +71,7 @@ thread under the blue cursor is always selected.
 | `Esc` | Unpick all |
 | `Enter` / `o` | Open the thread (beside the list, with the reading pane on) |
 | `h` | Remind me: snooze until a time (`tomorrow 9am`, `fri`, `3d`, `nov 20`) |
+| `Shift+L` | Show / hide Gmail's left sidebar (hidden by default) |
 | `Shift+P` | Switch reading pane: thread beside the list ↔ full screen |
 | `Cmd+K` (`Ctrl+K` on Windows) | Command palette: type any action or split name |
 | `Shift+S` | Sort this sender into a split |
@@ -79,6 +80,14 @@ thread under the blue cursor is always selected.
 
 Gmail's keyboard shortcuts must be on: Settings → See all settings → General →
 Keyboard shortcuts on.
+
+## Typing right away
+
+When you press `c`, `r`, `a` or `f` (or click Compose, Reply or Forward),
+Gmail takes a moment to open the text box. Anything you type in that moment is
+held by natemail and typed into the box as soon as it's ready, so it never
+triggers shortcuts like Gmail's `l` (labels). If no box opens within 1.5
+seconds, natemail drops the held text and tells you.
 
 ## Remind me
 

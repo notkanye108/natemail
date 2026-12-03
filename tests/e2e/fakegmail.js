@@ -25,7 +25,9 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
     <td class="xT"><span data-thread-id="#thread-f:${1000 + i}">Subject ${i}</span></td></tr>`).join('');
   return `<html><head><title>Inbox (3) - nate.c.chandler@gmail.com - Gmail</title></head>
   <body style="margin:0;font-family:sans-serif">
+  <div style="display:flex"><div class="aeN" role="navigation" id="sidebar" style="width:200px">[Inbox / labels]</div><div style="flex:1">
   <div role="main"><div>[toolbar] <span role="button" aria-label="Snooze" id="snooze">⏰</span> <span role="button" aria-label="Archive" id="archive">🗄</span> <span role="button" aria-label="Toggle split pane mode" id="splitbtn">◫</span></div><table id="list" style="width:100%">${rows}</table><div id="pane"></div></div>
+  </div></div>
   <script>
     window.gmailKeys = [];
     window.snoozed = [];
@@ -83,8 +85,19 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
       }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.target.closest('input')) return;
+      if (e.target.closest('input, [contenteditable="true"]')) return;
       window.gmailKeys.push(e.key);
+      // Like Gmail: "l" opens the label menu, "[" toggles the sidebar.
+      if (e.key === 'l') window.labelMenuOpened = (window.labelMenuOpened || 0) + 1;
+      // Like Gmail: c / r open a text box, but only after a short delay.
+      const openBox = (id) => setTimeout(() => {
+        const box = document.createElement('div');
+        box.id = id; box.contentEditable = 'true'; box.setAttribute('role', 'textbox');
+        box.style.cssText = 'min-height:40px;border:1px solid #ccc';
+        document.body.append(box); box.focus();
+      }, window.boxDelay === undefined ? 400 : window.boxDelay);
+      if (e.key === 'c') openBox('compose');
+      if (e.key === 'r' && document.querySelector('h2.hP')) openBox('reply');
       if (e.key === 'e' && ${archiveDelay > 0 || archiveFails || archiveError}) {
         // Slow Gmail: remember what was ticked, remove it later, offer Undo.
         const tid = (r) => r.querySelector('[data-thread-id]').getAttribute('data-thread-id');

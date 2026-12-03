@@ -24,10 +24,23 @@
     // True when a key press should be left alone because you're typing:
     // compose window, reply box, search bar, or any other text field.
     isTyping(target) {
+      if (natemail.dom.isEditable(target)) return true;
+      // Focus on a button inside a compose window or other Gmail dialog
+      // (Send, formatting, attach): still "typing" as far as shortcuts go.
+      return Boolean(target && target.closest && target.closest('[role="dialog"]:not(.natemail-modal)'));
+    },
+
+    // A place text actually goes: a text box, Gmail's rich editor, search.
+    isEditable(target) {
       if (!target || !target.closest) return false;
       if (target.isContentEditable) return true;
-      return Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"], [role="combobox"]'));
+      return Boolean(target.closest('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea, [contenteditable="true"], [role="textbox"], [role="combobox"]'));
     },
+
+    // ---- Left sidebar ------------------------------------------------------
+    // Gmail's left column: Compose button, Inbox, labels. (Gmail's own class
+    // name; the part most likely to change.)
+    SIDEBAR_SELECTOR: ".aeN",
 
     // True on the main inbox list (also while a thread is open beside it in the
     // reading pane, which adds "/<thread id>" to the URL).
