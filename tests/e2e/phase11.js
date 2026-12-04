@@ -7,6 +7,7 @@ const { launch, check } = require('./harness');
   const settle = () => page.waitForTimeout(250);
 
   // Sidebar hidden by default
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('sidebar')).display === 'none', null, { timeout: 3000 }).catch(() => {});
   check(await page.$eval('#sidebar', s => getComputedStyle(s).display) === 'none', 'sidebar is hidden by default');
   await page.keyboard.press('Shift+L');
   await page.waitForFunction(() => getComputedStyle(document.getElementById('sidebar')).display !== 'none');

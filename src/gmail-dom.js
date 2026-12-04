@@ -42,6 +42,39 @@
     // name; the part most likely to change.)
     SIDEBAR_SELECTOR: ".aeN",
 
+    // The same column found by what's in it, for Gmail versions where that
+    // class name doesn't match: the Compose button and the Sent link (the app
+    // icon strip has neither). Takes the widest box around both that's still
+    // a narrow column, not the whole page.
+    leftNav() {
+      const visible = natemail.dom.visible;
+      const sent = [...document.querySelectorAll('a[href$="#sent"]')].find(visible);
+      if (!sent) return null;
+      const partner =
+        [natemail.dom.composeButton()].find((b) => b && visible(b)) ||
+        [...document.querySelectorAll('a[href$="#drafts"], a[href$="#starred"]')].find(visible);
+      if (!partner) return null;
+      let nav = sent;
+      while (nav && !nav.contains(partner)) nav = nav.parentElement;
+      if (!nav || nav === document.body || nav.querySelector('[role="main"]')) return null;
+      const narrow = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.width < 420 && r.left < 200;
+      };
+      if (!narrow(nav)) return null;
+      const hasApps = (el) => Boolean(el.querySelector('[aria-label^="Chat"], [aria-label^="Meet"], [data-tooltip^="Chat"]'));
+      while (
+        nav.parentElement &&
+        nav.parentElement !== document.body &&
+        !nav.parentElement.querySelector('[role="main"]') &&
+        !(hasApps(nav.parentElement) && !hasApps(nav)) && // leave the app strip to appRail()
+        narrow(nav.parentElement)
+      ) {
+        nav = nav.parentElement;
+      }
+      return nav;
+    },
+
     // The narrow strip of app icons on the far left (Mail, Chat, Meet).
     // Gmail gives it no stable name, so find it by what's in it: two or more
     // of those icons near the left edge. Then take the tallest narrow box
@@ -50,7 +83,7 @@
       const icons = [...document.querySelectorAll("[aria-label], [data-tooltip]")].filter((el) => {
         const label = el.getAttribute("aria-label") || el.getAttribute("data-tooltip") || "";
         if (!/^(mail|chat|meet|spaces)\b/i.test(label.trim())) return false;
-        if (el.closest(natemail.dom.SIDEBAR_SELECTOR) || el.closest('[role="main"]')) return false;
+        if (el.closest(natemail.dom.SIDEBAR_SELECTOR) || el.closest("[data-natemail-sidebar]") || el.closest('[role="main"]')) return false;
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.left < 120;
       });
@@ -58,7 +91,13 @@
       let rail = icons[0];
       while (rail && !rail.contains(icons[1])) rail = rail.parentElement;
       if (!rail || rail === document.body) return null;
-      while (rail.parentElement && rail.parentElement !== document.body && rail.parentElement.getBoundingClientRect().width < 120) {
+      const holdsNav = (el) => Boolean(el.querySelector(`${natemail.dom.SIDEBAR_SELECTOR}, [data-natemail-sidebar]`));
+      while (
+        rail.parentElement &&
+        rail.parentElement !== document.body &&
+        !holdsNav(rail.parentElement) && // a hidden labels column has no width, so check by contents
+        rail.parentElement.getBoundingClientRect().width < 120
+      ) {
         rail = rail.parentElement;
       }
       return rail.getBoundingClientRect().width < 120 ? rail : null;

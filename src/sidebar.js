@@ -14,40 +14,50 @@
 
   function paint() {
     style.textContent = hidden
-      ? `${natemail.dom.SIDEBAR_SELECTOR}, [data-natemail-rail] { display: none !important; }`
+      ? `${natemail.dom.SIDEBAR_SELECTOR}, [data-natemail-sidebar], [data-natemail-rail] { display: none !important; }`
       : "";
     if (!style.isConnected) (document.head || document.documentElement).append(style);
   }
 
-  // The far-left strip of app icons (Mail, Chat, Meet) has no stable name, so
-  // it's found by its contents and marked. Look again only until it's found,
-  // or if Gmail redraws it.
-  let rail = null;
+  // The labels column and the far-left strip of app icons (Mail, Chat, Meet)
+  // have no stable names in every Gmail version, so they're found by what's
+  // in them and marked. Look again only until both are found, or if Gmail
+  // redraws one. Searching happens while they're still showing: a hidden box
+  // has no size to find it by, and once marked it stays hidden.
+  const parts = [
+    { attr: "data-natemail-sidebar", find: () => natemail.dom.leftNav(), el: null },
+    { attr: "data-natemail-rail", find: () => natemail.dom.appRail(), el: null },
+  ];
   let looking = null;
   let misses = 0;
-  const observer = new MutationObserver(findRail);
-  function findRail() {
-    if ((rail && rail.isConnected) || looking) return;
+  const observer = new MutationObserver(findParts);
+  function findParts() {
+    if (parts.every((p) => p.el && p.el.isConnected) || looking) return;
     looking = setTimeout(() => {
       looking = null;
-      const found = natemail.dom.appRail();
-      if (found) {
-        rail = found;
-        misses = 0;
-        rail.setAttribute("data-natemail-rail", "");
-      } else if (++misses > 40) {
-        observer.disconnect(); // this Gmail has no app strip; stop looking
+      let foundAny = false;
+      for (const p of parts) {
+        if (p.el && p.el.isConnected) continue;
+        const el = p.find();
+        if (el) {
+          p.el = el;
+          el.setAttribute(p.attr, "");
+          foundAny = true;
+        }
       }
+      if (foundAny) misses = 0;
+      else if (++misses > 40) observer.disconnect(); // stop looking for what this Gmail doesn't have
     }, 300);
   }
   observer.observe(document.documentElement, { childList: true, subtree: true });
-  findRail();
+  findParts();
 
   async function toggle() {
     hidden = !hidden;
     paint();
     await chrome.storage.sync.set({ [KEY]: hidden });
     natemail.toast(hidden ? "Sidebar hidden. Shift+L brings it back." : "Sidebar shown. Shift+L hides it.");
+    if (!hidden) findParts(); // in case Gmail redrew it while hidden
   }
 
   // Paint right away with the default so the sidebar doesn't flash in, then

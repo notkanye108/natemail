@@ -19,6 +19,9 @@ const { launch, check } = require('./harness');
   // App strip and sidebar hidden, Shift+L brings both back
   await page.waitForFunction(() => document.getElementById('rail').hasAttribute('data-natemail-rail'));
   check(!(await shown('rail')) && !(await shown('sidebar')), 'app icon strip and sidebar are hidden');
+  check(await page.$eval('#sidebar', (s) => s.hasAttribute('data-natemail-sidebar')), 'labels column found by its contents (no Gmail class name needed)');
+  check(await page.$eval('#leftcol', (s) => !s.hasAttribute('data-natemail-sidebar')), 'labels column finder stops before swallowing the app strip');
+  check(await page.$eval('.natemail-compose', (b) => getComputedStyle(b).backgroundColor) === 'rgb(194, 231, 255)', 'Compose button is light blue');
   await page.keyboard.press('Shift+L');
   await page.waitForFunction(() => getComputedStyle(document.getElementById('rail')).display !== 'none');
   check(await shown('sidebar'), 'Shift+L shows both again');
