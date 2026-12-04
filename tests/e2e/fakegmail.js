@@ -25,7 +25,7 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
     <td class="xT"><span data-thread-id="#thread-f:${1000 + i}">Subject ${i}</span></td></tr>`).join('');
   return `<html><head><title>Inbox (3) - nate.c.chandler@gmail.com - Gmail</title></head>
   <body style="margin:0;font-family:sans-serif">
-  <div style="display:flex"><div class="aeN" role="navigation" id="sidebar" style="width:200px">[Inbox / labels]</div><div style="flex:1">
+  <div style="display:flex"><div id="rail" style="width:68px"><div><a aria-label="Mail, 3 unread messages" href="#inbox">✉</a></div><div><a aria-label="Chat" href="#chat">💬</a></div><div><a aria-label="Meet" href="#meet">📹</a></div></div><div class="aeN" role="navigation" id="sidebar" style="width:200px"><div role="button" gh="cm" id="gmail-compose">Compose</div>[Inbox / labels]</div><div style="flex:1">
   <div role="main"><div>[toolbar] <span role="button" aria-label="Snooze" id="snooze">⏰</span> <span role="button" aria-label="Archive" id="archive">🗄</span> <span role="button" aria-label="Toggle split pane mode" id="splitbtn">◫</span></div><table id="list" style="width:100%">${rows}</table><div id="pane"></div></div>
   </div></div>
   <script>

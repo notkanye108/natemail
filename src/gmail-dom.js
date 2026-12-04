@@ -42,6 +42,55 @@
     // name; the part most likely to change.)
     SIDEBAR_SELECTOR: ".aeN",
 
+    // The narrow strip of app icons on the far left (Mail, Chat, Meet).
+    // Gmail gives it no stable name, so find it by what's in it: two or more
+    // of those icons near the left edge. Then take the tallest narrow box
+    // that holds them. Returns null if there's no such strip.
+    appRail() {
+      const icons = [...document.querySelectorAll("[aria-label], [data-tooltip]")].filter((el) => {
+        const label = el.getAttribute("aria-label") || el.getAttribute("data-tooltip") || "";
+        if (!/^(mail|chat|meet|spaces)\b/i.test(label.trim())) return false;
+        if (el.closest(natemail.dom.SIDEBAR_SELECTOR) || el.closest('[role="main"]')) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.left < 120;
+      });
+      if (icons.length < 2) return null;
+      let rail = icons[0];
+      while (rail && !rail.contains(icons[1])) rail = rail.parentElement;
+      if (!rail || rail === document.body) return null;
+      while (rail.parentElement && rail.parentElement !== document.body && rail.parentElement.getBoundingClientRect().width < 120) {
+        rail = rail.parentElement;
+      }
+      return rail.getBoundingClientRect().width < 120 ? rail : null;
+    },
+
+    // Gmail's own Compose button (still there while the sidebar is hidden).
+    composeButton() {
+      return (
+        document.querySelector('[gh="cm"]') ||
+        [...document.querySelectorAll('[role="button"]')].find((b) => /^\s*compose\s*$/i.test(b.textContent)) ||
+        null
+      );
+    },
+
+    // A list row's subject line.
+    rowSubject(row) {
+      const el = row.querySelector(".bog, .bqe, .xT .y6, .xT");
+      return el ? el.textContent.trim() : "";
+    },
+
+    // A link that opens this row's thread.
+    // Gmail's links use the hex "legacy" id; rows carry it directly, or as a
+    // decimal "#thread-f:123..." id that converts to it.
+    rowLink(row) {
+      const base = location.href.split("#")[0];
+      const legacy = row.querySelector("[data-legacy-thread-id]");
+      if (legacy) return base + "#all/" + legacy.getAttribute("data-legacy-thread-id");
+      const tid = row.querySelector("[data-thread-id]");
+      const m = tid && /thread-f:(\d+)/.exec(tid.getAttribute("data-thread-id"));
+      return m ? base + "#all/" + BigInt(m[1]).toString(16) : location.href;
+    },
+
     // True on the main inbox list (also while a thread is open beside it in the
     // reading pane, which adds "/<thread id>" to the URL).
     isInboxHash(hash) {
@@ -104,11 +153,22 @@
     },
 
     // The open thread (full screen or in the reading pane), or null.
+    // Returns the thread's own box: the biggest container around its subject
+    // that doesn't also hold the message list (with the reading pane on, the
+    // list and the thread share one main area, and the list is full of other
+    // people's addresses).
     openThread() {
       for (const subject of document.querySelectorAll("h2.hP")) {
-        if (subject.getClientRects().length > 0) {
-          return subject.closest('div[role="main"]') || document.body;
+        if (subject.getClientRects().length === 0) continue;
+        let box = subject;
+        while (
+          box.parentElement &&
+          box.parentElement !== document.body &&
+          !box.parentElement.querySelector("tr.zA")
+        ) {
+          box = box.parentElement;
         }
+        return box;
       }
       return null;
     },

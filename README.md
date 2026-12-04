@@ -16,7 +16,7 @@ Full plan: [docs/SPEC.md](docs/SPEC.md)
 | 4 | Sort a sender into a split, new splits | done |
 | 5 | Remind me | done |
 | 6 | Reading pane toggle, Cmd+K palette | done |
-| 7 | Calendar invite (stretch) | next |
+| 7 | Calendar invite (`b`) | done |
 
 ## Install (first time)
 
@@ -43,6 +43,9 @@ Don't delete or move the folder afterward. Chrome runs the extension from it.
 3. Refresh Gmail.
 
 ## Splits
+
+- Gmail opens on your first split (Important) instead of the whole inbox.
+- Compose is the button at the right end of the tab bar (or press `c`).
 
 - Tabs sit above the Gmail message list. Click one, or press `Tab` /
   `Shift+Tab` to move between them. Grey tabs have no rules yet.
@@ -71,7 +74,8 @@ thread under the blue cursor is always selected.
 | `Esc` | Unpick all |
 | `Enter` / `o` | Open the thread (beside the list, with the reading pane on) |
 | `h` | Remind me: snooze until a time (`tomorrow 9am`, `fri`, `3d`, `nov 20`) |
-| `Shift+L` | Show / hide Gmail's left sidebar (hidden by default) |
+| `b` | Schedule a meeting with everyone on the thread (opens Google Calendar) |
+| `Shift+L` | Show / hide Gmail's left sidebar and app icons (hidden by default) |
 | `Shift+P` | Switch reading pane: thread beside the list ↔ full screen |
 | `Cmd+K` (`Ctrl+K` on Windows) | Command palette: type any action or split name |
 | `Shift+S` | Sort this sender into a split |
@@ -80,6 +84,14 @@ thread under the blue cursor is always selected.
 
 Gmail's keyboard shortcuts must be on: Settings → See all settings → General →
 Keyboard shortcuts on.
+
+## Schedule a meeting
+
+Press `b` on a thread. Google Calendar opens in a new tab with the subject as
+the title, everyone on the thread (except you) as guests, and a link back to
+the email. Pick the time, click Save, and Calendar offers to email the
+invites. With the thread open, people only in Cc are included too. This
+replaces Gmail's own `b` (snooze); use `h` to snooze.
 
 ## Typing right away
 

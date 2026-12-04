@@ -1,6 +1,7 @@
 // sidebar.js
-// Hides Gmail's left sidebar (Compose button, Inbox, labels) to give the
-// message list the room. Shift+L, or "sidebar" in Cmd+K, brings it back.
+// Hides Gmail's left sidebar (Inbox, labels) and the strip of app icons on the
+// far left (Mail, Chat, Meet) to give the message list the room. Compose moves
+// to the end of the split tab bar. Shift+L, or "sidebar" in Cmd+K, brings it back.
 // The choice is saved and follows you to any Chrome where you're signed in.
 
 (function () {
@@ -12,9 +13,35 @@
   style.id = "natemail-sidebar";
 
   function paint() {
-    style.textContent = hidden ? `${natemail.dom.SIDEBAR_SELECTOR} { display: none !important; }` : "";
+    style.textContent = hidden
+      ? `${natemail.dom.SIDEBAR_SELECTOR}, [data-natemail-rail] { display: none !important; }`
+      : "";
     if (!style.isConnected) (document.head || document.documentElement).append(style);
   }
+
+  // The far-left strip of app icons (Mail, Chat, Meet) has no stable name, so
+  // it's found by its contents and marked. Look again only until it's found,
+  // or if Gmail redraws it.
+  let rail = null;
+  let looking = null;
+  let misses = 0;
+  const observer = new MutationObserver(findRail);
+  function findRail() {
+    if ((rail && rail.isConnected) || looking) return;
+    looking = setTimeout(() => {
+      looking = null;
+      const found = natemail.dom.appRail();
+      if (found) {
+        rail = found;
+        misses = 0;
+        rail.setAttribute("data-natemail-rail", "");
+      } else if (++misses > 40) {
+        observer.disconnect(); // this Gmail has no app strip; stop looking
+      }
+    }, 300);
+  }
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  findRail();
 
   async function toggle() {
     hidden = !hidden;
@@ -37,5 +64,5 @@
     }
   });
 
-  natemail.keys.register({ key: "L", label: "Shift+L", help: "Show / hide the left sidebar (labels)", run: toggle });
+  natemail.keys.register({ key: "L", label: "Shift+L", help: "Show / hide the left sidebar and app icons", run: toggle });
 })();

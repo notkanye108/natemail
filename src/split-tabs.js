@@ -36,6 +36,10 @@
     el.className = "natemail-tabs";
     el.setAttribute("role", "tablist");
     el.addEventListener("click", (e) => {
+      if (e.target.closest(".natemail-compose")) {
+        natemail.splitTabs.compose();
+        return;
+      }
       const btn = e.target.closest("[data-natemail-tab]");
       if (!btn) return;
       const tab = currentTabs().find((t) => t.id === btn.dataset.natemailTab);
@@ -66,8 +70,20 @@
         }
         b.textContent = t.name;
         return b;
-      })
+      }),
+      composeButton()
     );
+  }
+
+  // Compose lives at the end of the tab bar, so the hidden sidebar can stay
+  // hidden. (`c` does the same.)
+  function composeButton() {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "natemail-compose";
+    b.title = "Compose (c)";
+    b.textContent = "✎ Compose";
+    return b;
   }
 
   // Put the bar at the top of the visible main area, or remove it when it
@@ -115,6 +131,12 @@
   natemail.splitTabs = {
     tabs: currentTabs,
     goToTab,
+    compose() {
+      const b = dom.composeButton();
+      if (b) dom.realClick(b);
+      else location.hash = "#inbox?compose=new";
+      if (natemail.typingGuard) natemail.typingGuard.arm();
+    },
     async start() {
       splits = await natemail.store.loadSplits();
       natemail.store.onSplitsChanged((next) => {
@@ -133,6 +155,12 @@
       window.addEventListener("hashchange", sync);
       window.addEventListener("keydown", onKeyDown, true);
       new MutationObserver(scheduleSync).observe(document.body, { childList: true, subtree: true });
+      // Open on your first split (Important) instead of the whole inbox. Only
+      // when Gmail first loads: going to Inbox later on purpose stays there.
+      if (/^#?(inbox)?$/.test(location.hash)) {
+        const first = currentTabs().find((t) => t.query && t.id !== S.OTHER_ID);
+        if (first) location.replace(location.href.split("#")[0] + S.searchHash(first.query));
+      }
       sync();
     },
   };

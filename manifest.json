@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "natemail",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Split inbox and keyboard-first triage for Gmail. Runs entirely in your browser.",
   "permissions": [
     "storage"
@@ -28,6 +28,7 @@
         "src/remind.js",
         "src/palette.js",
         "src/sidebar.js",
+        "src/calendar.js",
         "src/content.js"
       ],
       "css": [

@@ -9,10 +9,11 @@ const { launch, check, extId } = require('./harness');
   check(names.join('|') === 'Important|Calendar|Matt Levine|Customer support|Quo|Datadog|Other', 'tabs in order: ' + names.join(', '));
   check(await page.$eval('.natemail-tabs', b => b.parentElement.style.display !== 'none' && b.nextElementSibling.textContent === '[Gmail toolbar]'), 'bar sits above the toolbar in the visible main area');
 
+  const urlBefore = page.url();
   await page.click('[data-natemail-tab="datadog"]');
   const t = await page.waitForSelector('.natemail-toast:has-text("Datadog")');
   check(Boolean(t), 'empty split shows a toast, no navigation');
-  check(page.url().endsWith('#inbox'), 'url unchanged on empty split');
+  check(page.url() === urlBefore, 'url unchanged on empty split');
 
   await page.click('[data-natemail-tab="important"]');
   await page.waitForFunction(() => location.hash.startsWith('#search/'));
