@@ -55,15 +55,15 @@
     list.push({ name: "Archive", key: "e", run: clickToolbar("Archive") });
     list.push({ name: "Mark as unread", run: clickToolbar("Mark as unread") });
     list.push({ name: "Delete", key: "#", run: clickToolbar("Delete") });
-    list.push({ name: "Compose", key: "c", run: () => (location.hash = "#inbox?compose=new") });
+    list.push({ name: "Compose", key: "c", run: () => natemail.splitTabs.go("#inbox?compose=new") });
     // Splits
     for (const t of natemail.splitTabs.tabs()) {
       if (!t.query) continue;
       list.push({ name: "Go to " + t.name, run: () => natemail.splitTabs.goToTab(t) });
     }
-    list.push({ name: "Go to Inbox (everything)", run: () => (location.hash = "#inbox") });
-    list.push({ name: "Go to Snoozed", run: () => (location.hash = "#snoozed") });
-    list.push({ name: "Go to Sent", run: () => (location.hash = "#sent") });
+    list.push({ name: "Go to Inbox (everything)", run: () => natemail.splitTabs.go("#inbox") });
+    list.push({ name: "Go to Snoozed", run: () => natemail.splitTabs.go("#snoozed") });
+    list.push({ name: "Go to Sent", run: () => natemail.splitTabs.go("#sent") });
     list.push({ name: "Edit splits (options page)", run: () => chrome.runtime.sendMessage({ type: "open-options" }) });
     return list.filter((c) => !c.when || c.when());
   }

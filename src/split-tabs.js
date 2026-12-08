@@ -28,7 +28,14 @@
       natemail.toast(`${tab.name} has no senders yet. Press Shift+S on one of their emails.`, { ms: 4000 });
       return;
     }
-    location.hash = S.searchHash(tab.query);
+    go(S.searchHash(tab.query));
+  }
+
+  // natemail's own navigation: send any archive still in its Undo window
+  // before leaving the list, or it would be lost.
+  async function go(hash) {
+    if (natemail.selection) await natemail.selection.beforeLeave();
+    location.hash = hash;
   }
 
   function build() {
@@ -131,10 +138,11 @@
   natemail.splitTabs = {
     tabs: currentTabs,
     goToTab,
+    go,
     compose() {
       const b = dom.composeButton();
       if (b) dom.realClick(b);
-      else location.hash = "#inbox?compose=new";
+      else go("#inbox?compose=new");
       if (natemail.typingGuard) natemail.typingGuard.arm();
     },
     async start() {

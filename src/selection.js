@@ -331,12 +331,21 @@
       }
       managed.clear();
       forgetRows();
-      // A pending archive belongs to the old list: cancel it, don't send it.
+      // A pending archive belongs to the old list. natemail's own ways of
+      // leaving (split tabs, Cmd+K) send it first (beforeLeave below), so
+      // this only happens when Gmail itself changed lists. By then the old
+      // rows are gone and pressing `e` here would archive the wrong threads,
+      // so it can't be sent. Say so instead of dropping it silently.
       if (pendingBatch.size > 0) {
+        const n = pendingBatch.size;
         pendingBatch.clear();
         clearTimeout(flushTimer);
         flushTimer = null;
         hideUndoToast();
+        natemail.toast(`You left the list before the archive went through, so ${n === 1 ? "1 thread wasn't" : n + " threads weren't"} archived. Archive ${n === 1 ? "it" : "them"} again.`, {
+          error: true,
+          ms: 6000,
+        });
       }
       // Another list may rightly show a thread you archived (All Mail, a search).
       if (archiving.size > 0) {
@@ -501,6 +510,7 @@
     sync() {
       resync();
     },
+    beforeLeave: () => beforeLeave(),
     start() {
       new MutationObserver(scheduleResync).observe(document.body, {
         childList: true,
@@ -654,7 +664,18 @@
   function flushBatch() {
     flushTimer = null;
     hideUndoToast();
-    const batchRows = [...pendingBatch.values()].filter((r) => r.isConnected);
+    // Gmail redraws its rows as brand-new elements (new mail arriving, a
+    // refresh), so look each thread up again by its id instead of trusting
+    // the row we saved. Skipping redrawn rows used to drop them silently.
+    // (The rows are hidden, so search the list directly, not dom.listRows(),
+    // which only returns rows you can see.)
+    const main = dom.visibleMainArea();
+    const batchRows = [];
+    for (const [key, row] of pendingBatch) {
+      const now = typeof key === "string" && main ? main.querySelector(rowSelector(key)) : null;
+      const r = now || (row && row.isConnected ? row : null);
+      if (r) batchRows.push(r);
+    }
     pendingBatch.clear();
     if (batchRows.length === 0) return;
     for (const r of batchRows) {
@@ -671,6 +692,40 @@
       flushing = false;
     }
   }
+
+  // Send the pending archive now instead of when the Undo window closes,
+  // then wait (up to 2s) for Gmail to take the rows away. Call before
+  // natemail itself leaves the list, so nothing is lost on the way out.
+  function beforeLeave() {
+    if (pendingBatch.size === 0) return Promise.resolve();
+    clearTimeout(flushTimer);
+    const keys = [...pendingBatch.keys()].filter((k) => typeof k === "string");
+    flushBatch();
+    const main = dom.visibleMainArea();
+    const stillListed = () => main && keys.some((k) => main.querySelector(listedSelector(k)));
+    return new Promise((resolve) => {
+      const t0 = Date.now();
+      (function wait() {
+        if (!stillListed() || Date.now() - t0 > 2000) resolve();
+        else setTimeout(wait, 50);
+      })();
+    });
+  }
+
+  // Leaving the tab (switching to another tab, closing it, reloading):
+  // send the archive now. If the window waited, it might never be sent.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && pendingBatch.size > 0) {
+      clearTimeout(flushTimer);
+      flushBatch();
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    if (pendingBatch.size > 0) {
+      clearTimeout(flushTimer);
+      flushBatch();
+    }
+  });
 
   // Gmail's Undo (its toast button, or `z`) puts rows back. Show any we hid
   // for Gmail — but not threads in natemail's pending batch: those were
