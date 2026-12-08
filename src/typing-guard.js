@@ -79,6 +79,9 @@
   }
 
   function onKeyDown(e) {
+    // Only your own key presses. natemail hands Gmail a synthetic `e` to
+    // archive; held here, it was lost (and typed into your draft).
+    if (!e.isTrusted) return;
     if (!armed()) {
       maybeArm(e);
       return;

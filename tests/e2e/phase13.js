@@ -59,17 +59,97 @@ const ready = async (page) => {
     await ctx.close();
   }
 
-  // ---- Gmail changes lists on its own: say the archive wasn't sent ----
+  // ---- Gmail changes lists on its own: finished when you're back ----
+  {
+    const { ctx, page } = await launch(fakeGmail(6));
+    await ready(page);
+    const important = await page.evaluate(() => location.hash);
+    await page.keyboard.press('e');
+    await page.waitForSelector('.natemail-undo-toast');
+    await page.evaluate(() => { location.hash = '#sent'; });
+    await page.waitForTimeout(6000);
+    check((await calls(page)).length === 0, 'nothing is archived from the wrong list (Sent)');
+    await page.evaluate((h) => { location.hash = h; }, important);
+    await page.waitForFunction(() => window.archiveCalls.flat().includes('Subject 0'), null, { timeout: 3000 })
+      .then(() => check(true, 'back on an inbox list, the unfinished archive is finished'))
+      .catch(() => check(false, 'back on an inbox list, the unfinished archive is finished'));
+    const cleared = await page.waitForFunction(() => !localStorage.getItem('natemail:outbox'), null, { timeout: 6000 }).then(() => true, () => false);
+    check(cleared, 'and once Gmail drops the row, nothing is left waiting');
+    await ctx.close();
+  }
+
+  // ---- Gmail's go-to keys (g then i, ...) send the archive first ----
   {
     const { ctx, page } = await launch(fakeGmail(6));
     await ready(page);
     await page.keyboard.press('e');
     await page.waitForSelector('.natemail-undo-toast');
-    await page.evaluate(() => { location.hash = '#sent'; });
-    await page.waitForFunction(() => [...document.querySelectorAll('.natemail-toast')].some((t) => /wasn't archived/.test(t.textContent)), null, { timeout: 3000 })
-      .then(() => check(true, 'leaving the list another way says the thread was not archived'))
-      .catch(() => check(false, 'leaving the list another way says the thread was not archived'));
-    check((await calls(page)).length === 0, 'and nothing was archived in the wrong list');
+    await page.keyboard.press('g');
+    check((await calls(page)).includes('Subject 0'), 'pressing g sends the pending archive at once');
+    await ctx.close();
+  }
+
+  // ---- Typing in a new email when the window closes ----
+  {
+    const { ctx, page } = await launch(fakeGmail(6));
+    await ready(page);
+    await page.keyboard.press('e');
+    await page.waitForSelector('.natemail-undo-toast');
+    await page.keyboard.press('c');
+    await page.keyboard.type('hi there');
+    await page.waitForTimeout(6000);
+    const draft = await page.$eval('#compose', (b) => b.textContent);
+    check(draft === 'hi there', 'nothing natemail sends lands in your draft: "' + draft + '"');
+    check((await calls(page)).length === 0, 'the archive waits while you type');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.waitForFunction(() => window.archiveCalls.flat().includes('Subject 0'), null, { timeout: 3000 })
+      .then(() => check(true, 'and goes through once you stop typing'))
+      .catch(() => check(false, 'and goes through once you stop typing'));
+    await ctx.close();
+  }
+
+  // ---- Reload during the Undo window: finished on the next load ----
+  {
+    const { ctx, page } = await launch(fakeGmail(6));
+    await ready(page);
+    await page.keyboard.press('e');
+    await page.waitForSelector('.natemail-undo-toast');
+    await page.reload(); // the fake page comes back with every thread, as if Gmail never got it
+    await ready(page);
+    await page.waitForFunction(() => window.archiveCalls.flat().includes('Subject 0'), null, { timeout: 4000 })
+      .then(() => check(true, 'after a reload, the archive is finished'))
+      .catch(() => check(false, 'after a reload, the archive is finished'));
+    const toasts = await page.$$eval('.natemail-toast', (ts) => ts.map((t) => t.textContent).join(' | '));
+    check(/Finishing an archive/.test(toasts), 'and natemail says so: ' + toasts);
+    await ctx.close();
+  }
+
+  // ---- ...unless a new reply came in (now unread): then it stays ----
+  {
+    const { ctx, page } = await launch(fakeGmail(6));
+    await ready(page);
+    await page.keyboard.press('e');
+    await page.waitForSelector('.natemail-undo-toast');
+    await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fakeGmail(6, { unread: [0] }) }));
+    await page.reload();
+    await ready(page);
+    await page.waitForTimeout(1500);
+    check(!(await calls(page)).includes('Subject 0'), 'a thread with a new reply is not archived behind your back');
+    check(await page.evaluate(() => !localStorage.getItem('natemail:outbox')), 'and is dropped from the waiting list');
+    await ctx.close();
+  }
+
+  // ---- Undo means undo: nothing finished later ----
+  {
+    const { ctx, page } = await launch(fakeGmail(6));
+    await ready(page);
+    await page.keyboard.press('e');
+    await page.waitForSelector('.natemail-undo-toast');
+    await page.keyboard.press('z');
+    await page.reload();
+    await ready(page);
+    await page.waitForTimeout(1500);
+    check((await calls(page)).length === 0, 'an undone archive is not finished after a reload');
     await ctx.close();
   }
 

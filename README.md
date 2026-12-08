@@ -85,6 +85,21 @@ thread under the blue cursor is always selected.
 Gmail's keyboard shortcuts must be on: Settings → See all settings → General →
 Keyboard shortcuts on.
 
+## Archive
+
+`e` hides the thread at once and shows an Undo button for 5 seconds (`z`
+also undoes). Then natemail tells Gmail to archive it. The archive goes
+through unless you undo it:
+
+- Switching splits, Cmd+K "Go to", or Gmail's `g` keys send it first.
+- While you're typing (compose, a reply), it waits until you stop.
+- If Gmail ignores it, natemail sends it again, up to 3 tries. If Gmail
+  still won't, the thread comes back with a message saying so.
+- Reloading, closing the tab, or leaving the list: natemail remembers it
+  for 10 minutes and finishes it when the thread next shows up in your
+  inbox or a split. Not if a new reply came in meanwhile (the thread is
+  unread again): then it stays so you see the reply.
+
 ## Schedule a meeting
 
 Press `b` on a thread. Google Calendar opens in a new tab with the subject as

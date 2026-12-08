@@ -6,6 +6,7 @@
 // opts.redraw: like real Gmail, 300ms after archiving it rebuilds every row
 //   as a brand-new <tr> (natemail's marks on the old rows are gone).
 // opts.keepsRow: Gmail says "Conversation archived" but leaves the row.
+// opts.unread: row numbers shown as unread (Gmail's "zE" class).
 // window.archiveCalls records every archive Gmail is asked to do, as one
 // entry (an array of subjects) per call, whichever way it was triggered.
 module.exports = function fakeGmail(n = 6, opts = {}) {
@@ -20,7 +21,7 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
     ['team@quo.com', 'Quo'], ['friend@gmail.com', 'Friend'],
   ];
   const rows = Array.from({ length: n }, (_, i) => people[i % people.length]).map(([email, name], i) => `
-    <tr class="zA" style="height:32px"><td><div role="checkbox" aria-checked="false" class="cb">☐</div></td>
+    <tr class="zA${(opts.unread || []).includes(i) ? ' zE' : ''}" style="height:32px"><td><div role="checkbox" aria-checked="false" class="cb">☐</div></td>
     <td><span email="${email}" name="${name}">${name}</span>${i === 2 ? '<span email="ceo@customer.com" name="CEO">, CEO</span>' : ''}</td>
     <td class="xT"><span data-thread-id="#thread-f:${1000 + i}">Subject ${i}</span></td></tr>`).join('');
   return `<html><head><title>Inbox (3) - nate.c.chandler@gmail.com - Gmail</title></head>
