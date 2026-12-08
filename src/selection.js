@@ -32,68 +32,14 @@
   const ARCHIVE_FORGET_MS = 30000; // keep hiding this long after Gmail drops it
   let archiveStyle = null;
 
-  // Natemail's own Undo: pressing `e` no longer lets Gmail archive at once.
-  // The threads are hidden right away and held in pendingBatch for a 5s Undo
-  // window; when the window closes they're sent to Gmail as ONE archive.
-  // Undo (the toast's button, or `z` while the toast is up) cancels the batch
-  // before anything reaches Gmail, so the threads simply come back.
-  const UNDO_WINDOW_MS = 5000;
-  const pendingBatch = new Map(); // row key (or the row itself) -> row
-  let flushTimer = null;
-  let flushing = false; // true while the batched `e` is being handed to Gmail
-  let undoToastEl = null;
-
-  // Making sure an archive happens, not just that the row is hidden:
-  // - Gmail removes an archived row from the list at once. If a row we sent
-  //   is still listed RETRY_MS later and Gmail never said "archived", the
-  //   archive didn't take: send it again, up to MAX_TRIES in all. After
-  //   that, show the thread again and say so, instead of hiding it until a
-  //   reload brings it back.
-  // - Every archive not yet confirmed is also saved in this browser (the
-  //   outbox), so a reload, a closed tab, or leaving the list can't lose
-  //   it. It's finished the next time the thread shows up in an inbox list.
+  // `e` is your own key press and goes straight to Gmail, with exactly the
+  // right rows ticked. (natemail can't press `e` for you: Gmail ignores key
+  // presses made by an extension, which is why a held-back archive never
+  // went through.) Gmail takes an archived row off the list at once, so a
+  // row still listed RETRY_MS later wasn't archived: try once more with
+  // Gmail's own Archive button, then show the thread again and say so.
   const RETRY_MS = 10000;
-  const MAX_TRIES = 3;
-  const OUTBOX_KEY = "natemail:outbox";
-  const OUTBOX_MAX_AGE_MS = 10 * 60 * 1000;
-  function readOutbox() {
-    try {
-      const box = JSON.parse(localStorage.getItem(OUTBOX_KEY) || "{}");
-      return box && typeof box === "object" ? box : {};
-    } catch (err) {
-      return {};
-    }
-  }
-  function writeOutbox(box) {
-    try {
-      if (Object.keys(box).length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(box));
-      else localStorage.removeItem(OUTBOX_KEY);
-    } catch (err) {
-      // Storage blocked: archives still work, they just won't survive a reload.
-    }
-  }
-  function outboxAdd(rowsToAdd) {
-    const box = readOutbox();
-    for (const r of rowsToAdd) {
-      const k = dom.rowKey(r);
-      if (typeof k === "string") box[k] = { at: Date.now(), unread: r.classList.contains("zE") };
-    }
-    writeOutbox(box);
-  }
-  function outboxRemove(keys) {
-    const box = readOutbox();
-    let changed = false;
-    for (const k of keys) {
-      if (k in box) {
-        delete box[k];
-        changed = true;
-      }
-      resume.delete(k);
-    }
-    if (changed) writeOutbox(box);
-  }
-  // Archives to finish once their threads show up again: key -> { at, unread }.
-  const resume = new Map();
+  const MAX_TRIES = 2;
 
   // Timing log for profiling in real Gmail: off unless you run
   // localStorage.setItem('natemail:perf', '1') in the console first.
@@ -156,7 +102,6 @@
         changed = true;
       }
     }
-    if (gone.length) outboxRemove(gone); // Gmail took it: done
     if (changed) paintArchiving();
     return waiting;
   }
@@ -194,7 +139,6 @@
                 done.push(k);
               }
             }
-            outboxRemove(done);
             stopConfirmationWatch();
             return;
           }
@@ -218,16 +162,15 @@
       return a && !a.goneAt && !a.confirmed && (only || a.sentAt);
     });
     if (stuck.length === 0) return;
-    outboxRemove(stuck);
     for (const k of stuck) {
       archiving.delete(k);
-      pendingBatch.delete(k);
-      for (const r of document.querySelectorAll(rowSelector(k))) r.classList.remove("natemail-archiving");
-    }
-    if (pendingBatch.size === 0) {
-      clearTimeout(flushTimer);
-      flushTimer = null;
-      hideUndoToast();
+      for (const r of document.querySelectorAll(rowSelector(k))) {
+        r.classList.remove("natemail-archiving");
+        // Leave no tick behind: a leftover tick would ride along with the
+        // next archive or snooze.
+        managed.delete(k);
+        if (dom.isRowChecked(r)) dom.setRowChecked(r, false);
+      }
     }
     if (![...archiving.values()].some((a) => !a.confirmed)) stopConfirmationWatch();
     paintArchiving();
@@ -249,14 +192,14 @@
     if (archiving.size > 0) watchdog = setTimeout(watchdogTick, 4000);
   }
   function checkSent() {
-    if (!listShowing() || typingNow()) return;
+    if (!listShowing()) return;
     const now = Date.now();
     const late = [...archiving].filter(([, a]) => a.sentAt && !a.goneAt && !a.confirmed && now - a.sentAt > RETRY_MS);
     const retry = late.filter(([, a]) => a.tries < MAX_TRIES).map(([k]) => k);
     const giveUp = late.filter(([, a]) => a.tries >= MAX_TRIES).map(([k]) => k);
     if (retry.length) {
       perfLog(`archive retry for ${retry.length} thread(s)`);
-      send(retry);
+      retryArchive(retry);
     }
     if (giveUp.length) restoreStuck(giveUp, "didn't");
   }
@@ -418,22 +361,6 @@
       }
       managed.clear();
       forgetRows();
-      // A pending archive belongs to the old list. natemail's own ways of
-      // leaving (split tabs, Cmd+K) and Gmail's `g` keys send it first, so
-      // this only happens when something else changed lists. By then the old
-      // rows are gone, and an `e` here would archive the wrong threads.
-      // They stay in the outbox and are finished when the threads show up
-      // in an inbox list again (tryResume).
-      const unfinished = [...pendingBatch.keys()];
-      for (const [k, a] of archiving) if (!a.goneAt && !a.confirmed) unfinished.push(k);
-      const box = readOutbox();
-      for (const k of unfinished) if (typeof k === "string" && box[k]) resume.set(k, box[k]);
-      if (pendingBatch.size > 0) {
-        pendingBatch.clear();
-        clearTimeout(flushTimer);
-        flushTimer = null;
-        hideUndoToast();
-      }
       // Another list may rightly show a thread you archived (All Mail, a search).
       if (archiving.size > 0) {
         archiving.clear();
@@ -459,7 +386,6 @@
     const present = new Set(all.map(dom.rowKey));
     for (const k of picked) if (!present.has(k)) picked.delete(k);
     apply(tickNow);
-    tryResume();
   }
 
   let pending = null;
@@ -595,10 +521,12 @@
       return cursorRow && cursorRow.isConnected ? cursorRow : null;
     },
     // Re-checks everything right now. Call before an action reads selection.
+    // Also makes Gmail's checkboxes exactly the selection, unticking
+    // anything else, so the action can't take extra threads.
     sync() {
       resync();
+      exactTicks(rows().filter(wanted));
     },
-    beforeLeave: () => beforeLeave(),
     start() {
       new MutationObserver(scheduleResync).observe(document.body, {
         childList: true,
@@ -627,26 +555,10 @@
       // the up-to-date checkboxes. natemail's own keys (j, k) never get here.
       window.addEventListener("keydown", flushTicks, true);
       window.addEventListener("mousedown", flushTicks, true);
-      // Gmail's "go to" keys (g then i, s, t, ...) leave the list: send what's
-      // waiting the moment you press g.
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!e.isTrusted || e.key !== "g" || e.metaKey || e.ctrlKey || e.altKey) return;
-          if (keys.modalOpen || dom.isTyping(e.target) || pendingBatch.size === 0) return;
-          clearTimeout(flushTimer);
-          flushBatch();
-        },
-        true
-      );
-      // Archives saved before a reload or closed tab.
-      const now = Date.now();
-      const box = readOutbox();
-      for (const [k, r] of Object.entries(box)) {
-        if (r && now - r.at < OUTBOX_MAX_AGE_MS) resume.set(k, r);
-        else delete box[k];
-      }
-      writeOutbox(box);
+      // Left over from a version that saved unfinished archives here.
+      try {
+        localStorage.removeItem("natemail:outbox");
+      } catch (err) {}
       resync();
     },
   };
@@ -677,11 +589,8 @@
   // straight after already sees the new cursor. While threads are hidden,
   // natemail doesn't tick the new cursor row, so nothing Gmail does with its
   // checkboxes can archive the wrong thread.
-  // sent: Gmail is archiving these already (its toolbar button), so they
-  // skip natemail's Undo window and go straight to being checked on.
-  function hideArchived(targets, sent = false) {
+  function hideArchived(targets) {
     if (targets.length === 0) return;
-    if (sent) outboxAdd(targets);
     const t0 = perfEnabled() ? performance.now() : 0;
     const before = rows();
     const first = Math.min(...targets.map((r) => before.indexOf(r)).filter((i) => i >= 0));
@@ -693,7 +602,7 @@
         continue;
       }
       keys.push(key);
-      archiving.set(key, { goneAt: null, confirmed: false, sentAt: sent ? Date.now() : null, tries: sent ? 1 : 0 });
+      archiving.set(key, { goneAt: null, confirmed: false, sentAt: Date.now(), tries: 1 });
     }
     paintArchiving();
     if (keys.length) watchForConfirmation();
@@ -710,8 +619,8 @@
       cursorRow = null;
     }
     // The hidden rows keep the cursor class otherwise: apply() below only
-    // visits visible rows, and a hidden row isn't Gmail-removed anymore —
-    // it sits in the DOM until the batch flushes.
+    // visits visible rows, and a hidden row sits in the DOM until Gmail
+    // removes it.
     for (const r of targets) if (r !== cursorRow) r.classList.remove("natemail-cursor");
     if (cursorRow) cursorRow.classList.add("natemail-cursor");
     apply();
@@ -719,240 +628,65 @@
     perfLog(`archive hide: ${(performance.now() - t0).toFixed(1)}ms for ${targets.length} thread(s)`);
   }
 
-  // ---- Natemail's Undo: the pending batch --------------------------------
-
-  function showUndoToast() {
-    if (!undoToastEl) {
-      undoToastEl = document.createElement("div");
-      undoToastEl.className = "natemail-toast natemail-undo-toast";
-      const label = document.createElement("span");
-      label.className = "natemail-undo-label";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "natemail-undo-btn";
-      btn.textContent = "Undo";
-      undoToastEl.append(label, btn);
-    }
-    if (!undoToastEl.isConnected) document.body.append(undoToastEl);
-    undoToastEl.querySelector(".natemail-undo-label").textContent =
-      pendingBatch.size === 1 ? "Archived 1 thread." : `Archived ${pendingBatch.size} threads.`;
-  }
-  function hideUndoToast() {
-    if (undoToastEl) undoToastEl.remove();
-  }
-
-  // Hold these threads for the Undo window. Each new archive restarts the
-  // window, so a burst of `e` presses is one batch with one send at the end.
-  function addToBatch(targets) {
-    for (const r of targets) pendingBatch.set(dom.rowKey(r), r);
-    if (pendingBatch.size === 0) return;
-    outboxAdd(targets);
-    showUndoToast();
-    clearTimeout(flushTimer);
-    flushTimer = setTimeout(flushBatch, UNDO_WINDOW_MS);
-  }
-
-  // Undo while the window is open: nothing was sent to Gmail yet, so this
-  // just unhides the threads where they were and cancels the batch.
-  function undoBatch() {
-    if (pendingBatch.size === 0) return;
-    outboxRemove([...pendingBatch.keys()].filter((k) => typeof k === "string"));
-    for (const [key, row] of pendingBatch) {
-      if (typeof key === "string") archiving.delete(key);
-      else if (row) row.classList.remove("natemail-archiving");
-    }
-    pendingBatch.clear();
-    clearTimeout(flushTimer);
-    flushTimer = null;
-    hideUndoToast();
-    if (archiving.size === 0) stopConfirmationWatch();
-    paintArchiving();
-    resync();
-  }
-
-  // You're typing (compose, a reply, search): Gmail may not act on an `e`
-  // then, so archives wait until you're done.
-  function typingNow() {
-    if (natemail.typingGuard && natemail.typingGuard.armed()) return true;
-    const el = document.activeElement;
-    return Boolean(el && el !== document.body && dom.isTyping(el));
-  }
-
-  // The window closed: send the whole batch to Gmail as one archive. If you're
-  // typing, or the list isn't on screen (a thread open full screen), wait and
-  // try again in a second: sending then could miss, and the threads stay
-  // hidden meanwhile.
-  function flushBatch() {
-    flushTimer = null;
-    if (pendingBatch.size === 0) return;
-    if (typingNow() || !listShowing()) {
-      flushTimer = setTimeout(flushBatch, 1000);
-      return;
-    }
-    hideUndoToast();
-    const keys = [...pendingBatch.keys()];
-    const saved = new Map(pendingBatch);
-    pendingBatch.clear();
-    send(keys, saved);
-  }
-
-  // Archive these threads in Gmail now: tick exactly them, then hand Gmail
-  // one `e`. The `e` binding lets it pass while `flushing` is set, so
-  // natemail doesn't hold its own key press.
-  function send(keys, savedRows = new Map()) {
+  // Makes Gmail's checkboxes exactly these rows: ticks them and unticks
+  // every other row, hidden ones too. Called right before anything acts on
+  // the checkboxes (archive, snooze), so a stray tick can't ride along.
+  function exactTicks(targets) {
     const main = dom.visibleMainArea();
     if (!main) return;
-    const targets = [];
-    const gone = [];
-    for (const key of keys) {
-      // Gmail redraws rows as brand-new elements (new mail, a refresh), so
-      // look each thread up again by id. (Its row is hidden, so search the
-      // list directly: dom.listRows() only returns rows you can see.)
-      let r = typeof key === "string" ? main.querySelector(rowSelector(key)) : null;
-      if (!r) {
-        const saved = savedRows.get(key) || (typeof key !== "string" ? key : null);
-        if (saved && saved.isConnected) r = saved;
-      }
-      if (r) targets.push(r);
-      else if (typeof key === "string") gone.push(key);
-    }
-    // Not in the list anymore while the list is showing: already archived.
-    if (gone.length && listShowing(main)) {
-      for (const k of gone) {
-        const a = archiving.get(k);
-        if (a && !a.goneAt) a.goneAt = Date.now();
-      }
-      outboxRemove(gone);
-    }
-    if (targets.length === 0) return;
-    // Untick everything else first, so the `e` takes only these.
+    clearTimeout(tickTimer);
+    tickTimer = null;
     const set = new Set(targets);
     for (const r of main.querySelectorAll("tr.zA")) {
-      if (!set.has(r) && dom.isRowChecked(r)) dom.setRowChecked(r, false);
+      const k = dom.rowKey(r);
+      if (set.has(r)) {
+        managed.add(k);
+        dom.setRowChecked(r, true);
+      } else if (dom.isRowChecked(r)) {
+        managed.delete(k);
+        dom.setRowChecked(r, false);
+      }
     }
-    for (const r of targets) {
-      managed.add(dom.rowKey(r));
-      dom.setRowChecked(r, true);
-      const a = archiving.get(dom.rowKey(r));
+  }
+
+  // Gmail didn't archive these the first time: tick exactly them and click
+  // Gmail's own Archive button. (A click works where a key press doesn't;
+  // it's how Remind me drives Snooze.)
+  function retryArchive(keys) {
+    const main = dom.visibleMainArea();
+    const targets = keys.map((k) => main && main.querySelector(rowSelector(k))).filter(Boolean);
+    if (targets.length === 0) return;
+    exactTicks(targets);
+    const btn = dom.toolbarButton("Archive");
+    if (!btn) {
+      restoreStuck(keys, "didn't");
+      return;
+    }
+    const now = Date.now();
+    for (const k of keys) {
+      const a = archiving.get(k);
       if (a) {
-        a.sentAt = Date.now();
+        a.sentAt = now;
         a.tries += 1;
       }
     }
-    watchForConfirmation();
-    ensureWatchdog();
-    // The keydown below makes flushTicks run first; it must not untick these.
-    clearTimeout(tickTimer);
-    tickTimer = null;
-    flushing = true;
-    try {
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "e", bubbles: true, cancelable: true }));
-    } finally {
-      flushing = false;
-    }
+    dom.realClick(btn);
   }
 
-  // Finish archives saved before a reload, a closed tab or leaving the list,
-  // once their threads show up in an inbox list (Inbox or any split). Skips
-  // a thread that's unread now but wasn't when you archived it: a new reply
-  // came in, and you should see it.
-  function inboxList() {
-    const h = location.hash;
-    let decoded = h;
-    try {
-      decoded = decodeURIComponent(h);
-    } catch (err) {}
-    return dom.isInboxHash(h) || /in:inbox/i.test(decoded);
-  }
-  function tryResume() {
-    if (resume.size === 0 || !inboxList() || !listShowing() || typingNow()) return;
-    const main = dom.visibleMainArea();
-    const now = Date.now();
-    const found = [];
-    const drop = [];
-    for (const [key, r] of resume) {
-      if (now - r.at > OUTBOX_MAX_AGE_MS) {
-        drop.push(key);
-        continue;
-      }
-      const row = main.querySelector(rowSelector(key));
-      if (!row) continue;
-      if (row.classList.contains("zE") && !r.unread) drop.push(key);
-      else found.push(row);
-    }
-    if (drop.length) outboxRemove(drop);
-    if (found.length === 0) return;
-    for (const row of found) resume.delete(dom.rowKey(row));
-    hideArchived(found);
-    send(found.map(dom.rowKey));
-    const n = found.length;
-    natemail.toast(`Finishing ${n === 1 ? "an archive" : n + " archives"} that hadn't gone through yet.`);
-  }
-
-  // Send the pending archive now instead of when the Undo window closes,
-  // then wait (up to 2s) for Gmail to take the rows away. Call before
-  // natemail itself leaves the list, so nothing is lost on the way out.
-  function beforeLeave() {
-    if (pendingBatch.size === 0) return Promise.resolve();
-    clearTimeout(flushTimer);
-    const keys = [...pendingBatch.keys()].filter((k) => typeof k === "string");
-    flushBatch();
-    const main = dom.visibleMainArea();
-    const stillListed = () => main && keys.some((k) => main.querySelector(listedSelector(k)));
-    return new Promise((resolve) => {
-      const t0 = Date.now();
-      (function wait() {
-        if (!stillListed() || Date.now() - t0 > 2000) resolve();
-        else setTimeout(wait, 50);
-      })();
-    });
-  }
-
-  // Leaving the tab (switching to another tab, closing it, reloading):
-  // send the archive now. If the window waited, it might never be sent.
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && pendingBatch.size > 0) {
-      clearTimeout(flushTimer);
-      flushBatch();
-    }
-  });
-  window.addEventListener("pagehide", () => {
-    if (pendingBatch.size > 0) {
-      clearTimeout(flushTimer);
-      flushBatch();
-    }
-  });
-
-  // Gmail's Undo (its toast button, or `z`) puts rows back. Show any we hid
-  // for Gmail — but not threads in natemail's pending batch: those were
-  // never sent to Gmail, so they aren't Gmail's to undo.
+  // Gmail's Undo (its toast button, or `z`) puts rows back: show what we hid.
   function unhideAll() {
-    for (const r of document.querySelectorAll("tr.zA.natemail-archiving")) {
-      if (!pendingBatch.has(r)) r.classList.remove("natemail-archiving");
-    }
-    const undone = [...archiving.keys()].filter((k) => !pendingBatch.has(k));
-    for (const k of undone) archiving.delete(k);
-    outboxRemove(undone.filter((k) => typeof k === "string"));
-    if (archiving.size === 0) stopConfirmationWatch();
+    for (const r of document.querySelectorAll("tr.zA.natemail-archiving")) r.classList.remove("natemail-archiving");
+    archiving.clear();
+    stopConfirmationWatch();
     paintArchiving();
     scheduleResync();
   }
   const anyHidden = () => archiving.size > 0 || Boolean(document.querySelector("tr.zA.natemail-archiving"));
-  // While natemail's Undo toast is up, `z` is natemail's Undo: the archive
-  // hasn't been sent, so z cancels it instead of reaching Gmail. Once the
-  // batch has been sent, `z` is Gmail's Undo again, as before.
-  keys.register({ key: "z", when: () => pendingBatch.size > 0, run: undoBatch });
-  keys.register({ key: "z", passThrough: true, when: () => pendingBatch.size === 0 && anyHidden(), run: unhideAll });
+  keys.register({ key: "z", passThrough: true, when: anyHidden, run: unhideAll });
   document.addEventListener(
     "click",
     (e) => {
       if (!e.isTrusted || !e.target.closest) return;
-      // Natemail's own Undo button: cancel the pending batch.
-      if (e.target.closest(".natemail-undo-toast")) {
-        e.stopPropagation();
-        undoBatch();
-        return;
-      }
       const el = e.target.closest('[role="button"], [role="link"], button, a, span');
       if (el && anyHidden() && /^\s*undo\s*$/i.test(el.textContent)) {
         unhideAll();
@@ -960,25 +694,23 @@
       }
       // Gmail's toolbar Archive button: it archives the ticked rows.
       const archiveBtn = e.target.closest('[role="button"][aria-label^="Archive"], [role="button"][data-tooltip^="Archive"]');
-      if (archiveBtn && listActive()) hideArchived(rows().filter(dom.isRowChecked), true);
+      if (archiveBtn && listActive()) hideArchived(rows().filter(dom.isRowChecked));
     },
     true
   );
 
-  // `e` is held by natemail now: hide the rows at once and hold the archive
-  // for the Undo window (see addToBatch). Gmail only sees an `e` when the
-  // batch flushes — that synthetic press is let through (passThrough while
-  // `flushing`), and run() ignores it.
+  // `e` is Gmail's own archive, pressed by you. Right before Gmail sees the
+  // key, make its checkboxes exactly the threads natemail shows as selected,
+  // then hide those rows at once. Gmail archives them as the key arrives.
   keys.register({
     key: "e",
-    passThrough: () => flushing,
+    passThrough: true,
     when: listActive,
     run: () => {
-      if (flushing) return;
       resync();
       const targets = rows().filter(wanted);
+      exactTicks(targets);
       hideArchived(targets);
-      addToBatch(targets);
     },
   });
 })();

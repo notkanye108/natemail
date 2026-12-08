@@ -1,5 +1,5 @@
-// The follow-up fixes: natemail's own Undo with batched archive, no
-// restore-on-timeout for slow Gmail, and cheap j/k in a 500+ thread inbox.
+// Archive goes straight to Gmail, slow Gmail never resurrects a row, and
+// j/k stay cheap in a 500+ thread inbox.
 const { launch, check } = require('./harness');
 const fakeGmail = require('./fakegmail');
 
@@ -10,73 +10,33 @@ const allRows = (page) => page.$$eval('tr.zA', rs => rs.length);
 const calls = (page) => page.evaluate(() => window.archiveCalls);
 
 (async () => {
-  // ---- Undo toast appears; clicking Undo cancels the archive entirely ----
+  // ---- `e` reaches Gmail at once: no waiting window, no natemail Undo ----
   {
     const { ctx, page } = await launch(fakeGmail(6));
     await page.waitForSelector('tr.natemail-cursor');
     await page.waitForTimeout(300);
     await page.keyboard.press('e');
-    await page.waitForSelector('.natemail-undo-toast');
-    const label = await page.$eval('.natemail-undo-label', (el) => el.textContent);
-    check(/Archived 1 thread/.test(label), 'Undo toast appears after archiving: "' + label + '"');
-    check((await state(page)) === '>1  2  3  4  5', 'thread hidden at once: ' + (await state(page)));
-    await page.click('.natemail-undo-btn');
-    await page.waitForTimeout(300);
-    check((await state(page)).replace(/>/g, ' ').trim() === '0  1  2  3  4  5', 'clicking Undo brings the thread back in the same place: ' + (await state(page)));
-    await page.waitForTimeout(6000);
-    check((await allRows(page)) === 6, 'after the window, the thread is still there');
-    check((await calls(page)).length === 0, 'and Gmail never received an archive call');
-    check(!(await page.$('.natemail-undo-toast')), 'the Undo toast is gone');
+    await page.waitForTimeout(100);
+    check(JSON.stringify(await calls(page)) === '[["Subject 0"]]', 'Gmail got the archive within the key press: ' + JSON.stringify(await calls(page)));
+    check((await allRows(page)) === 5, 'and removed the thread');
+    check(!(await page.$('.natemail-undo-toast')), 'no natemail Undo window in the way');
     check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
     await ctx.close();
   }
 
-  // ---- z while the toast is up is natemail's Undo too ----
-  {
-    const { ctx, page } = await launch(fakeGmail(6));
-    await page.waitForSelector('tr.natemail-cursor');
-    await page.waitForTimeout(300);
-    await page.keyboard.press('e');
-    await page.waitForSelector('.natemail-undo-toast');
-    await page.keyboard.press('z');
-    await page.waitForTimeout(300);
-    check((await state(page)).replace(/>/g, ' ').trim() === '0  1  2  3  4  5', 'z brings the thread back: ' + (await state(page)));
-    await page.waitForTimeout(6000);
-    check((await allRows(page)) === 6 && (await calls(page)).length === 0, 'and nothing was archived afterwards');
-    check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
-    await ctx.close();
-  }
-
-  // ---- Five fast archives become ONE batched call when the window closes ----
+  // ---- Five fast archives: each one goes to Gmail, nothing extra ----
   {
     const { ctx, page } = await launch(fakeGmail(6));
     await page.waitForSelector('tr.natemail-cursor');
     await page.waitForTimeout(300);
     for (let i = 0; i < 5; i++) { await page.keyboard.press('e'); await page.waitForTimeout(30); }
-    await page.waitForTimeout(60);
-    check((await state(page)) === '>5', 'all 5 hidden at once: ' + (await state(page)));
-    const label = await page.$eval('.natemail-undo-label', (el) => el.textContent);
-    check(/Archived 5 threads/.test(label), 'the toast counts the batch: "' + label + '"');
-    await page.waitForFunction(() => window.archiveCalls.length === 1, null, { timeout: 12000, polling: 100 });
-    const batch = (await calls(page))[0].slice().sort();
-    check(JSON.stringify(batch) === JSON.stringify(['Subject 0', 'Subject 1', 'Subject 2', 'Subject 3', 'Subject 4']),
-      'Gmail received one batched call with exactly those 5: ' + batch.join(', '));
-    await page.waitForFunction(() => document.querySelectorAll('tr.zA').length === 1, null, { timeout: 8000, polling: 100 });
+    await page.waitForTimeout(200);
+    check((await state(page)) === '>5', 'all 5 gone: ' + (await state(page)));
+    const got = (await calls(page)).flat().sort();
+    check(JSON.stringify(got) === JSON.stringify(['Subject 0', 'Subject 1', 'Subject 2', 'Subject 3', 'Subject 4']),
+      'Gmail archived exactly those 5, each once: ' + got.join(', '));
     check((await allRows(page)) === 1, 'and Gmail removed them');
-    check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
-    await ctx.close();
-  }
-
-  // ---- Letting the toast expire archives for real ----
-  {
-    const { ctx, page } = await launch(fakeGmail(6));
-    await page.waitForSelector('tr.natemail-cursor');
-    await page.waitForTimeout(300);
-    await page.keyboard.press('e');
-    await page.waitForSelector('.natemail-undo-toast');
-    await page.waitForFunction(() => document.querySelectorAll('tr.zA').length === 5, null, { timeout: 12000, polling: 100 });
-    check(JSON.stringify(await calls(page)) === '[["Subject 0"]]', 'one archive call, for the right thread');
-    check(JSON.stringify(await page.evaluate(() => window.archived)) === '["Subject 0"]', 'Gmail archived it');
+    check((await page.evaluate(() => window.fakeKeysIgnored || 0)) === 0, 'natemail never relied on a scripted key press (Gmail ignores those)');
     check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
     await ctx.close();
   }
@@ -114,22 +74,6 @@ const calls = (page) => page.evaluate(() => window.archiveCalls);
     check(!(await page.$('.natemail-toast--error')), 'and no false error');
     await page.waitForFunction(() => document.querySelectorAll('tr.zA').length === 5, null, { timeout: 8000, polling: 100 });
     check(JSON.stringify(await page.evaluate(() => window.archived)) === '["Subject 0"]', 'Gmail archived it in the end');
-    check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
-    await ctx.close();
-  }
-
-  // ---- Gmail says nothing at all: still no restore on a timer ----
-  {
-    const { ctx, page } = await launch(fakeGmail(6, { archiveFails: true }));
-    await page.waitForSelector('tr.natemail-cursor');
-    await page.waitForTimeout(300);
-    await page.keyboard.press('e');
-    await page.waitForTimeout(100);
-    check((await state(page)) === '>1  2  3  4  5', 'row hidden at once');
-    await page.waitForTimeout(12000);
-    check((await state(page)) === '>1  2  3  4  5', '12s of silence later: still hidden (no timeout restore): ' + (await state(page)));
-    check(!(await page.$('.natemail-toast--error')), 'and no error invented');
-    check((await calls(page)).length === 1, 'the archive call was sent; Gmail just never answered');
     check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
     await ctx.close();
   }
@@ -174,15 +118,13 @@ const calls = (page) => page.evaluate(() => window.archiveCalls);
     });
     const scrollBefore = await page.evaluate(() => document.scrollingElement.scrollTop);
     await page.keyboard.press('e');
-    await page.keyboard.press('z'); // cancel the pending batch again, at once
     await page.waitForTimeout(300);
     const ms = Math.round(await page.evaluate(() => window.hiddenAfter));
     check(ms < 50, `archive mid-scroll: row hidden ${ms === 0 ? 'within the key press itself' : ms + 'ms after the key press'}`);
     check((await cursor()) === 'Subject 101', 'cursor moved to the next thread');
     const scrollAfter = await page.evaluate(() => document.scrollingElement.scrollTop);
     check(Math.abs(scrollAfter - scrollBefore) <= 32, `scroll did not jump (moved ${Math.abs(scrollAfter - scrollBefore)}px)`);
-    const back = await page.$$eval('tr.zA', (rs) => rs.filter((r) => r.getClientRects().length > 0).map((r) => r.querySelector('.xT').textContent));
-    check(back.includes('Subject 100') && (await calls(page)).length === 0, 'z cancelled it: Subject 100 back, nothing sent to Gmail');
+    check(JSON.stringify(await calls(page)) === '[["Subject 100"]]', 'Gmail archived exactly Subject 100: ' + JSON.stringify(await calls(page)));
     check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));
     await ctx.close();
   }

@@ -87,18 +87,15 @@ Keyboard shortcuts on.
 
 ## Archive
 
-`e` hides the thread at once and shows an Undo button for 5 seconds (`z`
-also undoes). Then natemail tells Gmail to archive it. The archive goes
-through unless you undo it:
+`e` is your own key press and goes straight to Gmail, so the archive
+happens at once. natemail hides the thread in the same instant and makes
+sure only the threads it shows as selected are ticked.
 
-- Switching splits, Cmd+K "Go to", or Gmail's `g` keys send it first.
-- While you're typing (compose, a reply), it waits until you stop.
-- If Gmail ignores it, natemail sends it again, up to 3 tries. If Gmail
-  still won't, the thread comes back with a message saying so.
-- Reloading, closing the tab, or leaving the list: natemail remembers it
-  for 10 minutes and finishes it when the thread next shows up in your
-  inbox or a split. Not if a new reply came in meanwhile (the thread is
-  unread again): then it stays so you see the reply.
+- Undo is Gmail's own: `z`, or the Undo link in Gmail's notice.
+- Gmail removes an archived thread from the list right away. If one is
+  still listed 10 seconds later, natemail tries once more with Gmail's
+  Archive button. If that fails too, the thread comes back, unticked, with
+  a message saying so.
 
 ## Schedule a meeting
 

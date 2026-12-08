@@ -31,10 +31,7 @@
     go(S.searchHash(tab.query));
   }
 
-  // natemail's own navigation: send any archive still in its Undo window
-  // before leaving the list, or it would be lost.
-  async function go(hash) {
-    if (natemail.selection) await natemail.selection.beforeLeave();
+  function go(hash) {
     location.hash = hash;
   }
 

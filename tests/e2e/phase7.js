@@ -58,8 +58,6 @@ const state = (page) => page.$$eval('tr.zA', rs => rs.filter(r => r.getClientRec
     await page.waitForFunction(() => (window.archived || []).length >= 5, null, { timeout: 12000, polling: 100 });
     const got = [...new Set(await page.evaluate(() => window.archived))].sort();
     check(JSON.stringify(got) === JSON.stringify(['Subject 0', 'Subject 1', 'Subject 2', 'Subject 3', 'Subject 4']), 'Gmail archived exactly those 5: ' + got.join(', '));
-    const calls = await page.evaluate(() => window.archiveCalls);
-    check(calls[calls.length - 1].length === 5, 'and the 5 went to Gmail as one batched call, not 5 separate ones');
     await page.waitForFunction(() => document.querySelectorAll('tr.zA').length === 1, null, { timeout: 8000, polling: 100 });
     check((await page.$$('tr.zA')).length === 1, 'and removed them');
     check(page.errors.length === 0, 'no page errors ' + page.errors.join('; '));

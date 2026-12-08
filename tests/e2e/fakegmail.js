@@ -7,6 +7,7 @@
 //   as a brand-new <tr> (natemail's marks on the old rows are gone).
 // opts.keepsRow: Gmail says "Conversation archived" but leaves the row.
 // opts.unread: row numbers shown as unread (Gmail's "zE" class).
+// opts.buttonWorks: with archiveFails, the toolbar Archive button still works.
 // window.archiveCalls records every archive Gmail is asked to do, as one
 // entry (an array of subjects) per call, whichever way it was triggered.
 module.exports = function fakeGmail(n = 6, opts = {}) {
@@ -45,7 +46,10 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
     // Fake reading-pane switch: a menu of No split / Vertical / Horizontal.
     window.pane = 'vertical';
     document.addEventListener('click', (e) => {
-      if (e.target.id === 'archive') snoozeChecked('archived');
+      if (e.target.id === 'archive') {
+        if (${Boolean(opts.archiveFails) && !opts.buttonWorks}) window.archiveCalls.push(['(button, ignored)']);
+        else snoozeChecked('archived');
+      }
       if (e.target.id === 'splitbtn') {
         const m = document.createElement('div'); m.className = 'fake-pop'; m.setAttribute('role', 'menu');
         m.innerHTML = [['none', 'No split'], ['vertical', 'Vertical split'], ['horizontal', 'Horizontal split']]
@@ -87,6 +91,9 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
     });
     document.addEventListener('keydown', (e) => {
       if (e.target.closest('input, [contenteditable="true"]')) return;
+      // Like real Gmail: key presses made by a script are ignored. Only a
+      // person's own key press counts.
+      if (!e.isTrusted) { window.fakeKeysIgnored = (window.fakeKeysIgnored || 0) + 1; return; }
       window.gmailKeys.push(e.key);
       // Like Gmail: "l" opens the label menu, "[" toggles the sidebar.
       if (e.key === 'l') window.labelMenuOpened = (window.labelMenuOpened || 0) + 1;
