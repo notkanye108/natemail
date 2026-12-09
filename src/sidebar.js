@@ -1,6 +1,7 @@
 // sidebar.js
-// Hides Gmail's left sidebar (Inbox, labels) and the strip of app icons on the
-// far left (Mail, Chat, Meet) to give the message list the room. Compose moves
+// Hides Gmail's left sidebar (Inbox, labels), the strip of app icons on the
+// far left (Mail, Chat, Meet) and the add-on strip on the far right (Calendar,
+// Keep, Tasks) to give the list and the message the room. Compose moves
 // to the end of the split tab bar. Shift+L, or "sidebar" in Cmd+K, brings it back.
 // The choice is saved and follows you to any Chrome where you're signed in.
 
@@ -14,7 +15,7 @@
 
   function paint() {
     style.textContent = hidden
-      ? `${natemail.dom.SIDEBAR_SELECTOR}, [data-natemail-sidebar], [data-natemail-rail] { display: none !important; }`
+      ? `${natemail.dom.SIDEBAR_SELECTOR}, [data-natemail-sidebar], [data-natemail-rail], [data-natemail-panel] { display: none !important; }`
       : "";
     if (!style.isConnected) (document.head || document.documentElement).append(style);
   }
@@ -27,6 +28,7 @@
   const parts = [
     { attr: "data-natemail-sidebar", find: () => natemail.dom.leftNav(), el: null },
     { attr: "data-natemail-rail", find: () => natemail.dom.appRail(), el: null },
+    { attr: "data-natemail-panel", find: () => natemail.dom.sidePanel(), el: null },
   ];
   let looking = null;
   let misses = 0;
@@ -74,5 +76,5 @@
     }
   });
 
-  natemail.keys.register({ key: "L", label: "Shift+L", help: "Show / hide the left sidebar and app icons", run: toggle });
+  natemail.keys.register({ key: "L", label: "Shift+L", help: "Show / hide Gmail's side columns (labels, app icons, add-ons)", run: toggle });
 })();

@@ -64,6 +64,11 @@
     list.push({ name: "Go to Inbox (everything)", run: () => natemail.splitTabs.go("#inbox") });
     list.push({ name: "Go to Snoozed", run: () => natemail.splitTabs.go("#snoozed") });
     list.push({ name: "Go to Sent", run: () => natemail.splitTabs.go("#sent") });
+    list.push({
+      name: natemail.reading.previewOn() ? "Preview as you move: turn off" : "Preview as you move: turn on",
+      run: () => natemail.reading.togglePreview(),
+    });
+    list.push({ name: "Copy layout report (to send to Claude)", run: () => natemail.layoutReport.copy() });
     list.push({ name: "Edit splits (options page)", run: () => chrome.runtime.sendMessage({ type: "open-options" }) });
     return list.filter((c) => !c.when || c.when());
   }

@@ -7,6 +7,7 @@
 //   as a brand-new <tr> (natemail's marks on the old rows are gone).
 // opts.keepsRow: Gmail says "Conversation archived" but leaves the row.
 // opts.unread: row numbers shown as unread (Gmail's "zE" class).
+// opts.noPane: Gmail's reading pane is off (opening a thread hides the list).
 // opts.buttonWorks: with archiveFails, the toolbar Archive button still works.
 // window.archiveCalls records every archive Gmail is asked to do, as one
 // entry (an array of subjects) per call, whichever way it was triggered.
@@ -29,7 +30,7 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
   <body style="margin:0;font-family:sans-serif">
   <div style="display:flex"><div id="leftcol" style="display:flex"><div id="rail" style="width:68px"><div><a aria-label="Mail, 3 unread messages" href="#inbox">✉</a></div><div><a aria-label="Chat" href="#chat">💬</a></div><div><a aria-label="Meet" href="#meet">📹</a></div></div><div role="navigation" id="sidebar" style="width:200px"><div><div role="button" gh="cm" id="gmail-compose">Compose</div></div><div><a href="#inbox">Inbox</a><a href="#starred">Starred</a><a href="#sent">Sent</a><a href="#drafts">Drafts</a>[labels]</div></div></div><div style="flex:1">
   <div role="main"><div>[toolbar] <span role="button" aria-label="Snooze" id="snooze">⏰</span> <span role="button" aria-label="Archive" id="archive">🗄</span> <span role="button" aria-label="Toggle split pane mode" id="splitbtn">◫</span></div><table id="list" style="width:100%">${rows}</table><div id="pane"></div></div>
-  </div></div>
+  </div><div id="addons" style="width:56px"><div aria-label="Calendar">📅</div><div aria-label="Keep">💡</div><div aria-label="Tasks">✔</div></div></div>
   <script>
     window.gmailKeys = [];
     window.snoozed = [];
@@ -50,6 +51,12 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
         if (${Boolean(opts.archiveFails) && !opts.buttonWorks}) window.archiveCalls.push(['(button, ignored)']);
         else snoozeChecked('archived');
       }
+      if (e.target.id === 'fwd') setTimeout(() => {
+        const box = document.createElement('div');
+        box.id = 'forward'; box.contentEditable = 'true'; box.setAttribute('role', 'textbox');
+        box.style.cssText = 'min-height:40px;border:1px solid #ccc';
+        document.body.append(box); box.focus();
+      }, 300);
       if (e.target.id === 'splitbtn') {
         const m = document.createElement('div'); m.className = 'fake-pop'; m.setAttribute('role', 'menu');
         m.innerHTML = [['none', 'No split'], ['vertical', 'Vertical split'], ['horizontal', 'Horizontal split']]
@@ -86,8 +93,14 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
       if (row) {
         const id = row.querySelector('[data-thread-id]').getAttribute('data-thread-id').replace(/\\D/g, '');
         location.hash = location.hash.split('/FM')[0] + '/FMfcgzQ' + id + 'abcdefgh';
-        document.getElementById('pane').innerHTML = '<h2 class="hP">' + row.querySelector('.xT').textContent + '</h2>' + row.children[1].innerHTML + '<span email="nate.c.chandler@gmail.com">me</span>';
+        document.getElementById('pane').innerHTML = '<h2 class="hP">' + row.querySelector('.xT').textContent + '</h2>' + row.children[1].innerHTML + '<span email="nate.c.chandler@gmail.com">me</span><div><span role="link" id="fwd">Forward</span></div>';
+        window.opened = (window.opened || []).concat(row.querySelector('.xT').textContent);
+        // opts.noPane: no reading pane, the thread takes over the page.
+        if (${Boolean(opts.noPane)}) document.getElementById('list').style.display = 'none';
       }
+    });
+    window.addEventListener('hashchange', () => {
+      if (${Boolean(opts.noPane)} && !/FMfcgzQ/.test(location.hash)) { document.getElementById('list').style.display = ''; document.getElementById('pane').innerHTML = ''; }
     });
     document.addEventListener('keydown', (e) => {
       if (e.target.closest('input, [contenteditable="true"]')) return;

@@ -12,7 +12,6 @@
     ["e", "Archive / mark done (everything selected)"],
     ["r", "Reply (in an open thread)"],
     ["a", "Reply all (in an open thread)"],
-    ["f", "Forward (in an open thread)"],
     ["c", "Compose"],
     ["/", "Search"],
   ];

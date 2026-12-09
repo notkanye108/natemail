@@ -256,6 +256,13 @@
     return i !== undefined && rowCache.list[i] === row ? i : -1;
   }
 
+  // Tells other features (the preview) when YOU moved the cursor: j/k, or an
+  // archive or snooze taking the thread you were on. Not on opening a list.
+  const moveListeners = [];
+  function notifyMove() {
+    for (const cb of moveListeners) cb(cursorRow);
+  }
+
   function listActive() {
     return rows().length > 0;
   }
@@ -333,6 +340,7 @@
     clearTimeout(tickTimer);
     tickTimer = setTimeout(flushTicks, TICK_DELAY_MS);
     cursorRow.scrollIntoView({ block: "nearest" });
+    notifyMove();
     perfLog(`key move: ${(performance.now() - t0).toFixed(1)}ms`);
   }
 
@@ -347,6 +355,7 @@
   // new mail arriving, a thread archived, selection cleared, a split opened.
   function resync(tickNow = true) {
     const base = listBase();
+    const sameList = base === lastBase;
     if (base !== lastBase) {
       // A different list (another split, Inbox, a search): start at the top.
       lastBase = base;
@@ -375,9 +384,11 @@
     }
     if (!cursorRow || !all.includes(cursorRow)) {
       // Row gone (archived, snoozed) or redrawn: take the one now in its place.
+      const hadCursor = Boolean(cursorRow);
       cursorIndex = Math.min(cursorIndex, all.length - 1);
       cursorRow = all[cursorIndex];
       cursorUnticked = false;
+      if (sameList && hadCursor) notifyMove();
     } else {
       const ci = cachedIndex(cursorRow);
       cursorIndex = ci >= 0 ? ci : all.indexOf(cursorRow);
@@ -516,6 +527,9 @@
       resync();
       return rows().filter(wanted);
     },
+    onMove(cb) {
+      moveListeners.push(cb);
+    },
     cursorRow() {
       if (cursorRow && !cursorRow.isConnected) resync(); // Gmail just removed it
       return cursorRow && cursorRow.isConnected ? cursorRow : null;
@@ -625,6 +639,7 @@
     if (cursorRow) cursorRow.classList.add("natemail-cursor");
     apply();
     ensureWatchdog();
+    if (cursorRow) notifyMove();
     perfLog(`archive hide: ${(performance.now() - t0).toFixed(1)}ms for ${targets.length} thread(s)`);
   }
 

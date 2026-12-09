@@ -8,6 +8,7 @@
     .waitForGmail()
     .then(() => natemail.splitTabs.start())
     .then(() => natemail.selection.start())
+    .then(() => natemail.reading.start())
     .then(() => {
       console.log("[natemail] loaded");
       natemail.toast("natemail loaded");

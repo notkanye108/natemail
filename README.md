@@ -70,6 +70,7 @@ thread under the blue cursor is always selected.
 |---|---|
 | `j` / `k` or `↓` / `↑` | Next / previous thread (clicking a thread also moves the cursor) |
 | `e` | Archive: the cursor thread, or every picked thread if you picked some |
+| `f` | Forward the thread you're on (opens it first if needed) |
 | `s` | Pick / unpick the cursor thread, to act on several at once |
 | `Esc` | Unpick all |
 | `Enter` / `o` | Open the thread (beside the list, with the reading pane on) |
@@ -84,6 +85,24 @@ thread under the blue cursor is always selected.
 
 Gmail's keyboard shortcuts must be on: Settings → See all settings → General →
 Keyboard shortcuts on.
+
+## Reading
+
+natemail is built for Gmail's reading pane: list on the left, message on
+the right (Shift+P turns the pane on).
+
+- **Preview as you move.** Move with `j`/`k` or the arrows and the thread
+  you land on opens on the right after a short pause. Archive or snooze and
+  the next thread shows. Threads you only pass over aren't opened. Opening a
+  list doesn't open anything by itself. A previewed thread is marked read,
+  the same as pressing Enter on it. Turn it off or on in Cmd+K ("Preview as
+  you move").
+- **Side columns hidden.** Labels, the app icons on the left and the add-on
+  icons on the right (Calendar, Keep, Tasks). Shift+L shows them again.
+- **Layout report.** Cmd+K → "Copy layout report" copies a description of
+  how Gmail's page is built in your browser (boxes, sizes, Gmail's button
+  names). It contains no mail content. It's for fixing natemail's layout
+  against your real Gmail.
 
 ## Archive
 

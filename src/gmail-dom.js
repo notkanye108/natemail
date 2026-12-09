@@ -103,6 +103,38 @@
       return rail.getBoundingClientRect().width < 120 ? rail : null;
     },
 
+    // The strip of add-on icons down the right edge (Calendar, Keep, Tasks,
+    // Contacts), found the same way as the app strip on the left.
+    sidePanel() {
+      const icons = [...document.querySelectorAll("[aria-label], [data-tooltip]")].filter((el) => {
+        const label = el.getAttribute("aria-label") || el.getAttribute("data-tooltip") || "";
+        if (!/^(calendar|keep|tasks|contacts)\b/i.test(label.trim())) return false;
+        if (el.closest('[role="main"]') || el.closest("[data-natemail-sidebar]")) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.left > window.innerWidth - 120;
+      });
+      if (icons.length < 2) return null;
+      let strip = icons[0];
+      while (strip && !strip.contains(icons[1])) strip = strip.parentElement;
+      if (!strip || strip === document.body || strip.querySelector('[role="main"]')) return null;
+      const thin = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.width < 120 && r.left > window.innerWidth - 130;
+      };
+      while (strip.parentElement && strip.parentElement !== document.body && thin(strip.parentElement)) strip = strip.parentElement;
+      return thin(strip) ? strip : null;
+    },
+
+    // The Forward control of the open thread: the "Forward" link under the
+    // last message, or any button labelled Forward.
+    forwardButton(thread) {
+      const all = [...thread.querySelectorAll('[role="link"], [role="button"], button')].filter(natemail.dom.visible);
+      const named = (b) =>
+        /^forward$/i.test((b.textContent || "").trim()) ||
+        /^forward\b/i.test(b.getAttribute("aria-label") || b.getAttribute("data-tooltip") || "");
+      return all.reverse().find(named) || null;
+    },
+
     // Gmail's own Compose button (still there while the sidebar is hidden).
     composeButton() {
       return (
