@@ -37,7 +37,7 @@ const { launch, check } = require('./harness');
   await page.waitForTimeout(300);
   const before = await cursor();
   const ticked = await page.$$eval('tr.zA .cb[aria-checked="true"]', b => b.length);
-  check(ticked === 1, 'after switching splits and back, only the cursor thread is ticked (' + ticked + ' ticked)');
+  check(ticked === 0, 'after switching splits and back, no stray ticks (' + ticked + ' ticked)');
   await page.keyboard.press('Control+k');
   await page.waitForSelector('.natemail-palette');
   check(true, 'Ctrl+K also opens it');

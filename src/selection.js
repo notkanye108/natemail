@@ -22,6 +22,17 @@
   let cursorUnticked = false; // you unticked the cursor row with the mouse
   let autoPick = null; // cursor thread picked for you when you ticked another by hand
 
+  // Fast selection: the cursor thread is "selected" in natemail only. Its
+  // Gmail checkbox is ticked at the last moment, right before something acts
+  // on it (e, h, #, ...), not on every move. Each tick makes Gmail redraw its
+  // toolbar, and two of those per move (untick the old row, tick the new) is
+  // what made moving and clicking feel slow. Threads you pick yourself (s,
+  // the mouse) are still ticked at once. Cmd+K can turn this off.
+  const LAZY_KEY = "fastSelection";
+  let lazyTicks = true;
+  // Gmail's own keys that act on the selected threads.
+  const GMAIL_SELECTION_KEYS = new Set(["#", "!", "l", "v", "m", "y", "[", "]", "{", "}", "I", "U", "+", "-", "=", "_", "T"]);
+
   // Instant archive: threads you archived are hidden right away while Gmail
   // does the real archive in the background. They're hidden by thread id with
   // a style rule, not by a mark on the row: Gmail redraws its rows from
@@ -292,6 +303,7 @@
       const key = dom.rowKey(r);
       if (wanted(r)) {
         if (holding) continue; // ticked by `e` itself if you archive again
+        if (lazyTicks && picked.size === 0 && !dom.isRowChecked(r)) continue; // ticked when an action needs it
         managed.add(key);
         tick(r, true);
       } else if (managed.has(key)) {
@@ -527,6 +539,13 @@
       resync();
       return rows().filter(wanted);
     },
+    fastOn: () => lazyTicks,
+    async toggleFast() {
+      lazyTicks = !lazyTicks;
+      await chrome.storage.sync.set({ [LAZY_KEY]: lazyTicks });
+      apply();
+      natemail.toast(lazyTicks ? "Fast selection on." : "Fast selection off: the cursor thread's checkbox is always ticked.");
+    },
     onMove(cb) {
       moveListeners.push(cb);
     },
@@ -567,8 +586,45 @@
       document.addEventListener("mouseup", blockModifierClick, true);
       // Before Gmail acts on a key (#, l, v, Shift+I...) or a click, give it
       // the up-to-date checkboxes. natemail's own keys (j, k) never get here.
-      window.addEventListener("keydown", flushTicks, true);
-      window.addEventListener("mousedown", flushTicks, true);
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          flushTicks();
+          // Fast selection: tick the selection now, for Gmail's own keys that
+          // act on it. (natemail's keys, like e and h, do this themselves.)
+          if (!lazyTicks || !e.isTrusted || keys.lastHandled === e) return;
+          if (!GMAIL_SELECTION_KEYS.has(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+          if (keys.modalOpen || dom.isTyping(e.target) || !listActive()) return;
+          exactTicks(rows().filter(wanted));
+        },
+        true
+      );
+      chrome.storage.sync.get(LAZY_KEY).then((data) => {
+        if (typeof data[LAZY_KEY] === "boolean") lazyTicks = data[LAZY_KEY];
+        apply();
+      });
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === "sync" && changes[LAZY_KEY]) {
+          lazyTicks = changes[LAZY_KEY].newValue !== false;
+          apply();
+        }
+      });
+      window.addEventListener(
+        "mousedown",
+        (e) => {
+          flushTicks();
+          // Fast selection: about to click one of Gmail's toolbar buttons
+          // (Archive, Snooze, Delete ...)? Tick the selection first, so the
+          // button acts on the thread you're on.
+          if (!lazyTicks || !e.isTrusted || !e.target.closest || !listActive()) return;
+          const b = e.target.closest('[role="button"]');
+          if (!b || b.closest("tr.zA") || b.closest('[class*="natemail"]')) return;
+          const thread = dom.openThread();
+          if (thread && thread.contains(b)) return;
+          exactTicks(rows().filter(wanted));
+        },
+        true
+      );
       // Left over from a version that saved unfinished archives here.
       try {
         localStorage.removeItem("natemail:outbox");
@@ -672,11 +728,6 @@
     const targets = keys.map((k) => main && main.querySelector(rowSelector(k))).filter(Boolean);
     if (targets.length === 0) return;
     exactTicks(targets);
-    const btn = dom.toolbarButton("Archive");
-    if (!btn) {
-      restoreStuck(keys, "didn't");
-      return;
-    }
     const now = Date.now();
     for (const k of keys) {
       const a = archiving.get(k);
@@ -685,7 +736,11 @@
         a.tries += 1;
       }
     }
-    dom.realClick(btn);
+    // Gmail shows the button a moment after the rows are ticked.
+    dom
+      .waitFor(() => dom.toolbarButton("Archive"), "finding Gmail's Archive button", 1500)
+      .then((btn) => dom.realClick(btn))
+      .catch(() => restoreStuck(keys, "didn't"));
   }
 
   // Gmail's Undo (its toast button, or `z`) puts rows back: show what we hid.

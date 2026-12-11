@@ -53,6 +53,7 @@
       e.preventDefault();
       e.stopImmediatePropagation();
     }
+    natemail.keys.lastHandled = e; // so other listeners know this key was natemail's
     try {
       b.run(e);
     } catch (err) {

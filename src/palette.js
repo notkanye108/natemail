@@ -36,11 +36,14 @@
 
   // Gmail's own toolbar buttons, so the palette can archive etc. too.
   function clickToolbar(label) {
-    return () => {
+    return async () => {
       natemail.selection.sync();
-      const b = dom.toolbarButton(label);
-      if (!b) throw new Error(`Couldn't find Gmail's ${label} button here.`);
-      dom.realClick(b);
+      try {
+        // Gmail shows its buttons a moment after the threads are ticked.
+        dom.realClick(await dom.waitFor(() => dom.toolbarButton(label), "", 1500));
+      } catch (err) {
+        natemail.toast(`Couldn't find Gmail's ${label} button here.`, { error: true, ms: 5000 });
+      }
     };
   }
 
@@ -67,6 +70,10 @@
     list.push({
       name: natemail.reading.previewOn() ? "Preview as you move: turn off" : "Preview as you move: turn on",
       run: () => natemail.reading.togglePreview(),
+    });
+    list.push({
+      name: natemail.selection.fastOn() ? "Fast selection: turn off" : "Fast selection: turn on",
+      run: () => natemail.selection.toggleFast(),
     });
     list.push({ name: "Copy layout report (to send to Claude)", run: () => natemail.layoutReport.copy() });
     list.push({ name: "Edit splits (options page)", run: () => chrome.runtime.sendMessage({ type: "open-options" }) });

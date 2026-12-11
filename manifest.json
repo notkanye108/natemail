@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "natemail",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Split inbox and keyboard-first triage for Gmail. Runs entirely in your browser.",
   "permissions": [
     "storage"
@@ -10,6 +10,15 @@
     "https://mail.google.com/*"
   ],
   "content_scripts": [
+    {
+      "matches": [
+        "https://mail.google.com/*"
+      ],
+      "js": [
+        "src/early.js"
+      ],
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "https://mail.google.com/*"

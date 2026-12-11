@@ -28,10 +28,15 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
     <td class="xT"><span data-thread-id="#thread-f:${1000 + i}">Subject ${i}</span></td></tr>`).join('');
   return `<html><head><title>Inbox (3) - nate.c.chandler@gmail.com - Gmail</title></head>
   <body style="margin:0;font-family:sans-serif">
-  <div style="display:flex"><div id="leftcol" style="display:flex"><div id="rail" style="width:68px"><div><a aria-label="Mail, 3 unread messages" href="#inbox">✉</a></div><div><a aria-label="Chat" href="#chat">💬</a></div><div><a aria-label="Meet" href="#meet">📹</a></div></div><div role="navigation" id="sidebar" style="width:200px"><div><div role="button" gh="cm" id="gmail-compose">Compose</div></div><div><a href="#inbox">Inbox</a><a href="#starred">Starred</a><a href="#sent">Sent</a><a href="#drafts">Drafts</a>[labels]</div></div></div><div style="flex:1">
+  <div style="display:flex"><div id="leftcol" style="display:flex"><div id="rail" class="railcol" style="width:68px"><div><a aria-label="Mail, 3 unread messages" href="#inbox">✉</a></div><div><a aria-label="Chat" href="#chat">💬</a></div><div><a aria-label="Meet" href="#meet">📹</a></div></div><div role="navigation" id="sidebar" class="navcol xY" style="width:200px"><div><div role="button" gh="cm" id="gmail-compose">Compose</div></div><div><a href="#inbox">Inbox</a><a href="#starred">Starred</a><a href="#sent">Sent</a><a href="#drafts">Drafts</a>[labels]</div></div></div><div style="flex:1">
   <div role="main"><div>[toolbar] <span role="button" aria-label="Snooze" id="snooze">⏰</span> <span role="button" aria-label="Archive" id="archive">🗄</span> <span role="button" aria-label="Toggle split pane mode" id="splitbtn">◫</span></div><table id="list" style="width:100%">${rows}</table><div id="pane"></div></div>
-  </div><div id="addons" style="width:56px"><div aria-label="Calendar">📅</div><div aria-label="Keep">💡</div><div aria-label="Tasks">✔</div></div></div>
+  </div><div id="addons" class="addcol" style="width:56px"><div aria-label="Calendar">📅</div><div aria-label="Keep">💡</div><div aria-label="Tasks">✔</div></div></div>
   <script>
+    // What the page looked like the moment Gmail's own script first ran.
+    window.hashAtBoot = location.hash;
+    window.sidesShownAtBoot = ['rail', 'sidebar', 'addons'].filter((id) => getComputedStyle(document.getElementById(id)).display !== 'none');
+    window.cbClicks = 0;
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.cb')) window.cbClicks++; }, true);
     window.gmailKeys = [];
     window.snoozed = [];
     window.archiveCalls = [];
@@ -51,6 +56,14 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
         if (${Boolean(opts.archiveFails) && !opts.buttonWorks}) window.archiveCalls.push(['(button, ignored)']);
         else snoozeChecked('archived');
       }
+      // Reply link: the box opens after window.boxDelay, like the r key.
+      // window.noFocus: Gmail opens the box but doesn't put the cursor in it.
+      if (e.target.id === 'rep') setTimeout(() => {
+        const box = document.createElement('div');
+        box.id = 'reply'; box.contentEditable = 'true'; box.setAttribute('role', 'textbox');
+        box.style.cssText = 'min-height:40px;border:1px solid #ccc';
+        document.body.append(box); if (!window.noFocus) box.focus();
+      }, window.boxDelay === undefined ? 400 : window.boxDelay);
       if (e.target.id === 'fwd') setTimeout(() => {
         const box = document.createElement('div');
         box.id = 'forward'; box.contentEditable = 'true'; box.setAttribute('role', 'textbox');
@@ -93,7 +106,7 @@ module.exports = function fakeGmail(n = 6, opts = {}) {
       if (row) {
         const id = row.querySelector('[data-thread-id]').getAttribute('data-thread-id').replace(/\\D/g, '');
         location.hash = location.hash.split('/FM')[0] + '/FMfcgzQ' + id + 'abcdefgh';
-        document.getElementById('pane').innerHTML = '<h2 class="hP">' + row.querySelector('.xT').textContent + '</h2>' + row.children[1].innerHTML + '<span email="nate.c.chandler@gmail.com">me</span><div><span role="link" id="fwd">Forward</span></div>';
+        document.getElementById('pane').innerHTML = '<h2 class="hP">' + row.querySelector('.xT').textContent + '</h2>' + row.children[1].innerHTML + '<span email="nate.c.chandler@gmail.com">me</span><div><span role="link" id="rep">Reply</span> <span role="link" id="fwd">Forward</span></div>';
         window.opened = (window.opened || []).concat(row.querySelector('.xT').textContent);
         // opts.noPane: no reading pane, the thread takes over the page.
         if (${Boolean(opts.noPane)}) document.getElementById('list').style.display = 'none';

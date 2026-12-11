@@ -126,11 +126,26 @@ replaces Gmail's own `b` (snooze); use `h` to snooze.
 
 ## Typing right away
 
-When you press `c`, `r`, `a` or `f` (or click Compose, Reply or Forward),
-Gmail takes a moment to open the text box. Anything you type in that moment is
-held by natemail and typed into the box as soon as it's ready, so it never
-triggers shortcuts like Gmail's `l` (labels). If no box opens within 1.5
-seconds, natemail drops the held text and tells you.
+Press `r`, `a`, `f` or `c`, or click Reply / Forward / Compose, and start
+typing at once. Gmail can take seconds to open the text box. Until it's
+ready, natemail holds every key (up to 8 seconds) and types it into the box
+when it opens. No key acts as a shortcut in between, and arrows don't move
+the cursor. If Gmail opens the box without putting the cursor in it,
+natemail does. Esc, or clicking somewhere else, stops the wait.
+
+## Speed
+
+- **Fast selection.** natemail ticks Gmail's checkbox for the thread you're
+  on only at the moment an action needs it (`e`, `h`, `#`, a toolbar
+  button), not on every move. Each tick makes Gmail redraw its toolbar, so
+  moving and clicking no longer pay for two of those. Threads you pick
+  with `s` or the mouse are still ticked at once. Cmd+K → "Fast selection"
+  turns it off.
+- **Preview opens at once** on a single step. Only a burst of moves waits
+  for you to land.
+- **Start-up.** natemail remembers your first split and where Gmail's side
+  columns are, and applies both before Gmail draws anything. The first
+  load after installing or updating still does it the slow way once.
 
 ## Remind me
 

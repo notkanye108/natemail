@@ -1,7 +1,7 @@
 // Always-in-select cursor, picking with s, mouse clicks, help screen.
 const { launch, check } = require('./harness');
 (async () => {
-  const { ctx, page } = await launch();
+  const { ctx, page } = await launch(undefined, { fast: false });
   // Each row: ">" = cursor, "x" = ticked in Gmail, "." = not ticked, then its number.
   const state = () => page.$$eval('tr.zA', rs => rs.map(r => (r.classList.contains('natemail-cursor') ? '>' : ' ') + (r.querySelector('.cb').getAttribute('aria-checked') === 'true' ? 'x' : '.') + r.querySelector('.xT').textContent.slice(-1)).join(' '));
   const settle = () => page.waitForTimeout(350);

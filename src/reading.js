@@ -3,7 +3,8 @@
 //
 // - Preview as you move: when you move the cursor (j/k, arrows) or an archive
 //   or snooze moves you to the next thread, that thread opens in the reading
-//   pane after a short pause, like Outlook. Opening a list doesn't open
+//   pane, like Outlook: at once for a single step, after you land for a
+//   burst. Opening a list doesn't open
 //   anything by itself. Needs Gmail's reading pane (Shift+P). Opening a thread
 //   marks it read, the same as pressing Enter on it. Cmd+K has the on/off
 //   switch; the choice is saved.
@@ -15,7 +16,9 @@
   const dom = natemail.dom;
 
   const KEY = "previewOnMove";
-  const PAUSE_MS = 180; // how long the cursor must rest before the thread opens
+  const PAUSE_MS = 120; // in a burst of moves: how long the cursor must rest
+  const BURST_MS = 350; // moves closer together than this are a burst
+  let lastMove = 0;
   let preview = true;
   let paneMissing = false; // found out this session that the reading pane is off
   let timer = null;
@@ -49,7 +52,13 @@
   function onMove() {
     if (!preview || paneMissing) return;
     clearTimeout(timer);
-    timer = setTimeout(showCursorThread, PAUSE_MS);
+    // One step: open right away (after the cursor has been drawn). Holding
+    // j or tapping fast: wait for you to land, so threads you pass aren't
+    // opened.
+    const now = Date.now();
+    const single = now - lastMove > BURST_MS;
+    lastMove = now;
+    timer = setTimeout(showCursorThread, single ? 16 : PAUSE_MS);
   }
 
   async function togglePreview() {

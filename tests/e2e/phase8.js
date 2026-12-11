@@ -35,7 +35,7 @@ const fakeGmail = require('./fakegmail');
   check(work.scans <= 5, `list scans during the burst (was ${work.scans}) — the row cache should absorb nearly all of them`);
 
   await page.waitForTimeout(400);
-  check(JSON.stringify(await ticked()) === '["Subject 40"]', 'once you pause, Gmail has exactly the cursor thread ticked: ' + JSON.stringify(await ticked()));
+  check(JSON.stringify(await ticked()) === '[]', 'moving ticks nothing in Gmail (the tick waits until an action needs it): ' + JSON.stringify(await ticked()));
 
   // Key straight after moving: the archive must hit the cursor thread only.
   await page.keyboard.press('j');

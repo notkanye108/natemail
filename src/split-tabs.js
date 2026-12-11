@@ -160,8 +160,20 @@
       window.addEventListener("hashchange", sync);
       window.addEventListener("keydown", onKeyDown, true);
       new MutationObserver(scheduleSync).observe(document.body, { childList: true, subtree: true });
+      // Remember the first split's address, so early.js can open on it
+      // before Gmail loads anything next time.
+      const rememberStart = () => {
+        const first = currentTabs().find((t) => t.query && t.id !== S.OTHER_ID);
+        try {
+          if (first) localStorage.setItem("natemail:startHash", S.searchHash(first.query));
+          else localStorage.removeItem("natemail:startHash");
+        } catch (err) {}
+      };
+      rememberStart();
+      natemail.store.onSplitsChanged(rememberStart);
       // Open on your first split (Important) instead of the whole inbox. Only
       // when Gmail first loads: going to Inbox later on purpose stays there.
+      // (early.js normally did this already.)
       if (/^#?(inbox)?$/.test(location.hash)) {
         const first = currentTabs().find((t) => t.query && t.id !== S.OTHER_ID);
         if (first) location.replace(location.href.split("#")[0] + S.searchHash(first.query));

@@ -65,7 +65,7 @@ const { launch, check } = require('./harness');
   await page.evaluate(() => (window.boxDelay = 99999));
   await page.keyboard.press('c');
   await page.keyboard.type('zz');
-  const t = await (await page.waitForSelector('.natemail-toast:has-text("No text box opened")', { timeout: 4000 })).textContent();
+  const t = await (await page.waitForSelector('.natemail-toast:has-text("No text box opened")', { timeout: 12000 })).textContent();
   check(t.includes('zz'), 'if no box opens, natemail says what it dropped');
   const before = await cursor();
   await page.keyboard.press('j');

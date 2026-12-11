@@ -4,7 +4,7 @@ const { launch, check } = require('./harness');
 const fakeGmail = require('./fakegmail');
 
 (async () => {
-  const { ctx, page } = await launch(fakeGmail(30));
+  const { ctx, page } = await launch(fakeGmail(30), { fast: false });
   await page.waitForSelector('tr.natemail-cursor');
   await page.waitForTimeout(300);
 

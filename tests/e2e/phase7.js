@@ -39,7 +39,7 @@ const state = (page) => page.$$eval('tr.zA', rs => rs.filter(r => r.getClientRec
     await page.waitForFunction(() => document.querySelectorAll('tr.zA').length === 5, null, { timeout: 8000, polling: 100 });
     check((await page.$$('tr.zA')).length === 5, 'Gmail removed it for real');
     await page.waitForTimeout(300);
-    check(await page.$eval('tr.natemail-cursor .cb', c => c.getAttribute('aria-checked') === 'true'), 'next thread is ticked once Gmail is done');
+    check((await page.$$eval('tr.zA .cb[aria-checked="true"]', (b) => b.length)) === 0, 'no ticks left behind once Gmail is done');
 
     // Undo
     await page.click('#undo');

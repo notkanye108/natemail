@@ -10,13 +10,40 @@
   const KEY = "hideSidebar";
   let hidden = true; // hidden unless you've turned it back on
 
-  const style = document.createElement("style");
+  // early.js may have made this already, before Gmail drew anything.
+  const style = document.getElementById("natemail-sidebar") || document.createElement("style");
   style.id = "natemail-sidebar";
+
+  // Remembered between loads so early.js can hide the columns from the first
+  // frame: whether they're hidden, and a selector for each column found.
+  const remembered = {};
+  function remember() {
+    try {
+      localStorage.setItem("natemail:hideSidebar", hidden ? "1" : "0");
+      const list = Object.values(remembered).filter(Boolean);
+      if (list.length) localStorage.setItem("natemail:sideSelectors", JSON.stringify(list));
+    } catch (err) {}
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem("natemail:sideSelectors") || "[]");
+    saved.forEach((sel, i) => (remembered["saved" + i] = sel));
+  } catch (err) {}
+  // A selector that picks out exactly this box by its class names, or null.
+  function selectorFor(el) {
+    if (!el.classList.length) return null;
+    const sel = el.tagName.toLowerCase() + [...el.classList].map((c) => "." + CSS.escape(c)).join("");
+    try {
+      return document.querySelectorAll(sel).length === 1 ? sel : null;
+    } catch (err) {
+      return null;
+    }
+  }
 
   function paint() {
     style.textContent = hidden
-      ? `${natemail.dom.SIDEBAR_SELECTOR}, [data-natemail-sidebar], [data-natemail-rail], [data-natemail-panel] { display: none !important; }`
+      ? `${[natemail.dom.SIDEBAR_SELECTOR, "[data-natemail-sidebar]", "[data-natemail-rail]", "[data-natemail-panel]", ...Object.values(remembered).filter(Boolean)].join(", ")} { display: none !important; }`
       : "";
+    remember();
     if (!style.isConnected) (document.head || document.documentElement).append(style);
   }
 
@@ -45,6 +72,11 @@
           p.el = el;
           el.setAttribute(p.attr, "");
           foundAny = true;
+          // What was remembered before this load is replaced by what's
+          // found now, so a stale selector can't linger.
+          for (const k of Object.keys(remembered)) if (k.startsWith("saved")) delete remembered[k];
+          remembered[p.attr] = selectorFor(el);
+          remember();
         }
       }
       if (foundAny) misses = 0;
