@@ -61,6 +61,11 @@ Don't delete or move the folder afterward. Chrome runs the extension from it.
   one with the lower **Claim order** number gets it. **Other** catches the rest.
 - A tab is just a Gmail search, so you'll see that search in Gmail's search bar.
 
+**Searching.** The split bar stays when you search (or open Sent, a label,
+Snoozed). An amber chip at the start of the bar says where you are, for
+example "✕ Search: invoice". Click it or press Esc to go back to the split
+you were on. Tab also takes you to a split.
+
 ## Keyboard
 
 Press `?` in Gmail for the full list. The main idea: in the message list, the
@@ -71,6 +76,7 @@ thread under the blue cursor is always selected.
 | `j` / `k` or `↓` / `↑` | Next / previous thread (clicking a thread also moves the cursor) |
 | `e` | Archive: the cursor thread, or every picked thread if you picked some |
 | `f` | Forward the thread you're on (opens it first if needed) |
+| `Esc` | Unpick threads; on a search, go back to your splits |
 | `s` | Pick / unpick the cursor thread, to act on several at once |
 | `Esc` | Unpick all |
 | `Enter` / `o` | Open the thread (beside the list, with the reading pane on) |

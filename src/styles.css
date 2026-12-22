@@ -69,25 +69,73 @@
   color: #fff;
 }
 
+/* "You're on a search" chip at the start of the tab bar: click to go back. */
+.natemail-away {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 6px;
+  padding: 7px 14px 7px 10px;
+  border: 1px solid #e37400;
+  border-radius: 999px;
+  background: #fff4dc;
+  color: #5c3b00;
+  font: inherit;
+  cursor: pointer;
+}
+
+.natemail-away:hover {
+  background: #ffe9b0;
+}
+
+.natemail-away-x {
+  font-weight: 700;
+}
+
 .natemail-tab--empty {
   color: #9aa0a6;
 }
 
 /* Always-in-select cursor */
 
-/* The thread you're on: thick left bar plus a ring, visible at a glance even
-   with the mouse elsewhere. Paint-only (no layout change), so it's cheap. */
+/* The thread you're on: a solid blue fill, a thick dark bar on the left and a
+   dark outline all the way round. Meant to be obvious from across the room.
+   Gmail colours the cells of some rows itself, which would cover a fill on
+   the row, so the cells are made see-through. Paint-only (no layout change). */
 tr.zA.natemail-cursor {
-  box-shadow: inset 5px 0 0 #0b57d0, inset 0 0 0 2px rgba(11, 87, 208, 0.55) !important;
-  background: rgba(11, 87, 208, 0.1) !important;
+  background: #c9dcff !important;
+  box-shadow: inset 6px 0 0 #0b57d0 !important;
+  outline: 2px solid #0b57d0 !important;
+  outline-offset: -2px;
+  position: relative;
+  z-index: 1;
 }
 
+tr.zA.natemail-cursor > td,
+tr.zA.natemail-picked > td {
+  background: transparent !important;
+}
+
+/* Sender and subject of the thread you're on: darker, so the row reads as
+   "this one" even at a glance. */
+tr.zA.natemail-cursor,
+tr.zA.natemail-cursor span,
+tr.zA.natemail-cursor div {
+  color: #041e49 !important;
+}
+
+/* Picked with s or the mouse: an amber fill and bar, clearly not the cursor. */
 tr.zA.natemail-picked {
-  background: rgba(11, 87, 208, 0.16) !important;
+  background: #ffe9b0 !important;
+  box-shadow: inset 6px 0 0 #e37400 !important;
 }
 
+/* Picked and under the cursor: amber fill, blue outline. */
 tr.zA.natemail-picked.natemail-cursor {
-  background: rgba(11, 87, 208, 0.22) !important;
+  background: #ffdc8a !important;
+  box-shadow: inset 6px 0 0 #e37400 !important;
+  outline: 2px solid #0b57d0 !important;
 }
 
 /* Archived, waiting for Gmail to remove it: hide it now. */

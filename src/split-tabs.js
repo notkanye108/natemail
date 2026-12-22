@@ -16,11 +16,41 @@
     return S.tabs(splits);
   }
 
-  // Show the bar on the inbox and on any split's search, not elsewhere
-  // (Sent, Drafts, labels, other searches).
+  // The bar shows on every list (splits, Inbox, a search, Sent, a label), so
+  // there's always a way back to your splits. Not on Gmail's settings pages.
   function shouldShow() {
+    return !/^#(settings|chat|contacts)\b/.test(location.hash);
+  }
+
+  // Somewhere that isn't a split or the Inbox: a search you typed, Sent, a
+  // label. Returns a short name for it, or null when you're on a split.
+  function elsewhere() {
     const hash = location.hash;
-    return dom.isInboxHash(hash) || S.activeTabId(splits, hash) !== null;
+    if (dom.isInboxHash(hash) || /^#?$/.test(hash) || S.activeTabId(splits, hash) !== null) return null;
+    const q = S.hashToQuery(hash);
+    if (q !== null) return "Search: " + (q.length > 40 ? q.slice(0, 40) + "…" : q);
+    let part = hash.replace(/^#/, "").split(/[/?]/);
+    let name = part[0];
+    try {
+      if ((name === "label" || name === "category") && part[1]) name = decodeURIComponent(part[1].replace(/\+/g, " "));
+    } catch (err) {}
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+
+  // The split (or Inbox) you were last on, to go back to.
+  let lastHome = null;
+  function noteHome() {
+    if (elsewhere() === null && location.hash) lastHome = location.hash.replace(/\/[A-Za-z0-9_-]{12,}$/, "");
+  }
+  function homeTab() {
+    const id = lastHome && S.activeTabId(splits, lastHome);
+    return (id && currentTabs().find((t) => t.id === id)) || currentTabs().find((t) => t.query && t.id !== S.OTHER_ID) || null;
+  }
+  // Leave the search (or Sent, a label ...) and go back to your splits.
+  function goHome() {
+    if (lastHome && (dom.isInboxHash(lastHome) || S.activeTabId(splits, lastHome))) return go(lastHome);
+    const tab = homeTab();
+    go(tab ? S.searchHash(tab.query) : "#inbox");
   }
 
   function goToTab(tab) {
@@ -44,6 +74,10 @@
         natemail.splitTabs.compose();
         return;
       }
+      if (e.target.closest(".natemail-away")) {
+        goHome();
+        return;
+      }
       const btn = e.target.closest("[data-natemail-tab]");
       if (!btn) return;
       const tab = currentTabs().find((t) => t.id === btn.dataset.natemailTab);
@@ -57,10 +91,12 @@
     const active = S.activeTabId(splits, location.hash);
     // Redrawing changes the page, which would trigger another sync. Skip it
     // when nothing changed, or this would loop forever.
-    const signature = JSON.stringify([active, currentTabs()]);
+    const away = elsewhere();
+    const signature = JSON.stringify([active, away, currentTabs()]);
     if (signature === painted) return;
     painted = signature;
     bar.replaceChildren(
+      ...(away ? [awayChip(away)] : []),
       ...currentTabs().map((t) => {
         const b = document.createElement("button");
         b.type = "button";
@@ -77,6 +113,23 @@
       }),
       composeButton()
     );
+  }
+
+  // Shown first in the bar while you're on a search (or Sent, a label ...):
+  // says where you are, and one click (or Esc) takes you back to your splits.
+  function awayChip(name) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "natemail-away";
+    const home = homeTab();
+    b.title = `Back to ${home ? home.name : "Inbox"} (Esc)`;
+    const x = document.createElement("span");
+    x.className = "natemail-away-x";
+    x.textContent = "✕";
+    const label = document.createElement("span");
+    label.textContent = name;
+    b.append(x, label);
+    return b;
   }
 
   // Compose lives at the end of the tab bar, so the hidden sidebar can stay
@@ -97,6 +150,7 @@
       if (bar) bar.remove();
       return;
     }
+    noteHome();
     const main = dom.visibleMainArea();
     if (!main) return;
     if (!bar) bar = build();
@@ -136,6 +190,7 @@
     tabs: currentTabs,
     goToTab,
     go,
+    goHome,
     compose() {
       const b = dom.composeButton();
       if (b) dom.realClick(b);
@@ -158,6 +213,15 @@
         sync();
       });
       window.addEventListener("hashchange", sync);
+      // Esc leaves a search (or Sent, a label ...) and goes back to your
+      // splits. Registered here, after every other feature, so Esc keeps its
+      // other jobs first (unpick threads, close a natemail window).
+      natemail.keys.register({
+        key: "Escape",
+        help: "Leave a search: back to your splits",
+        when: () => elsewhere() !== null,
+        run: goHome,
+      });
       window.addEventListener("keydown", onKeyDown, true);
       new MutationObserver(scheduleSync).observe(document.body, { childList: true, subtree: true });
       // Remember the first split's address, so early.js can open on it

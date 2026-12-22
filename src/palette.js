@@ -64,6 +64,7 @@
       if (!t.query) continue;
       list.push({ name: "Go to " + t.name, run: () => natemail.splitTabs.goToTab(t) });
     }
+    list.push({ name: "Clear search: back to your splits", key: "Esc", run: () => natemail.splitTabs.goHome() });
     list.push({ name: "Go to Inbox (everything)", run: () => natemail.splitTabs.go("#inbox") });
     list.push({ name: "Go to Snoozed", run: () => natemail.splitTabs.go("#snoozed") });
     list.push({ name: "Go to Sent", run: () => natemail.splitTabs.go("#sent") });

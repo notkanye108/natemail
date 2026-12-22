@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "natemail",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Split inbox and keyboard-first triage for Gmail. Runs entirely in your browser.",
   "permissions": [
     "storage"

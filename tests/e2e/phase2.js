@@ -33,8 +33,11 @@ const { launch, check, extId } = require('./harness');
   check(true, 'Shift+Tab moves back');
 
   await page.evaluate(() => (location.hash = '#sent'));
+  await page.waitForSelector('.natemail-away');
+  check((await page.textContent('.natemail-away')).includes('Sent'), 'on Sent the bar stays, with a chip saying where you are');
+  await page.evaluate(() => (location.hash = '#settings/general'));
   await page.waitForFunction(() => !document.querySelector('.natemail-tabs'));
-  check(true, 'bar hidden on Sent');
+  check(true, 'bar hidden on Gmail settings');
   await page.evaluate(() => (location.hash = '#inbox/FMfcgzQabc'));
   await page.waitForSelector('.natemail-tabs');
   check(true, 'bar shown while a thread is open in the reading pane');
