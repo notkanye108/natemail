@@ -122,8 +122,9 @@ With nothing picked, `e` is your own key press and goes straight to Gmail,
 so the archive happens at once. natemail hides the thread in the same
 instant and makes sure only that thread is ticked.
 
-With threads picked (`s`), `e` ticks exactly the picked threads and clicks
-Gmail's own Archive button. Picked threads are amber in natemail; their
+With threads picked (`s`), `e` ticks exactly the picked threads, dims them,
+and clicks Gmail's own Archive button; Gmail then takes them off the list.
+If Gmail doesn't, they stay picked and a red message says what natemail saw. Picked threads are amber in natemail; their
 Gmail checkboxes are ticked only at that moment, so picking doesn't disturb
 the reading pane.
 

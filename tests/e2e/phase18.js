@@ -33,7 +33,7 @@ const ready = async (page) => {
     check((await picked(page)).length === 3, 's again unpicks');
 
     await page.keyboard.press('e');
-    check((await shown(page)).length === 5, 'the three picked threads leave the screen at once');
+    check((await ticked(page)).length === 3 && (await shown(page)).length === 8, 'the picked threads are ticked while still on screen');
     await page.waitForFunction(() => document.querySelectorAll('tr.zA').length === 5, null, { timeout: 5000 })
       .then(() => check(true, 'Gmail archived them'))
       .catch(() => check(false, 'Gmail archived them'));

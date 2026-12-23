@@ -808,11 +808,93 @@
     when: listActive,
     run: () => {
       resync();
-      const bulk = picked.size > 0;
       const targets = rows().filter(wanted);
+      if (picked.size > 0) return bulkArchive(targets);
       exactTicks(targets);
-      hideArchived(targets, bulk);
-      if (bulk && targets.length) clickArchive().then(() => cursorRow && notifyMove());
+      hideArchived(targets);
     },
   });
+
+  // ---- Archiving several picked threads -------------------------------------
+  // Done the way Remind me does it, which is the one bulk action known to
+  // work in real Gmail: tick the rows while they're still on screen, wait
+  // for Gmail's button, click it, and let Gmail take the rows away. The rows
+  // are only dimmed meanwhile, never hidden: Gmail didn't archive rows that
+  // natemail had already hidden.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let bulkBusy = false;
+  let leavingStyle = null;
+  function paintLeaving(keys) {
+    if (!leavingStyle) {
+      leavingStyle = document.createElement("style");
+      leavingStyle.id = "natemail-leaving";
+    }
+    if (!leavingStyle.isConnected) (document.head || document.documentElement).append(leavingStyle);
+    leavingStyle.textContent = keys.length ? keys.map(rowSelector).join(",\n") + " { opacity: 0.3 !important; }" : "";
+  }
+  // Gmail's Archive buttons on screen, the list toolbar's first (not the
+  // one that belongs to a thread open in the reading pane).
+  function archiveButtons() {
+    const thread = dom.openThread();
+    const all = [...document.querySelectorAll('[role="button"][aria-label], [role="button"][data-tooltip]')].filter(
+      (b) =>
+        dom.visible(b) &&
+        !b.closest("tr.zA") &&
+        (/^archive/i.test(b.getAttribute("aria-label") || "") || /^archive/i.test(b.getAttribute("data-tooltip") || ""))
+    );
+    return all.sort((a, b) => Number(Boolean(thread && thread.contains(a))) - Number(Boolean(thread && thread.contains(b))));
+  }
+  async function bulkArchive(targets) {
+    if (bulkBusy || targets.length === 0) return;
+    const keysOf = targets.map(dom.rowKey).filter((k) => typeof k === "string");
+    if (keysOf.length !== targets.length) {
+      natemail.toast("natemail can't read these threads' ids, so it can't archive them together.", { error: true, ms: 5000 });
+      return;
+    }
+    bulkBusy = true;
+    const main = () => dom.visibleMainArea();
+    const rowsNow = () => keysOf.map((k) => main() && main().querySelector(rowSelector(k))).filter(Boolean);
+    const listed = () => keysOf.filter((k) => main() && main().querySelector(listedSelector(k)));
+    const diag = { want: keysOf.length, ticked: 0, buttons: 0, clicks: 0 };
+    try {
+      paintLeaving(keysOf);
+      for (let attempt = 0; attempt < 2 && listed().length > 0; attempt++) {
+        exactTicks(rowsNow());
+        await sleep(120); // Gmail takes in the ticks and shows its buttons
+        // A tick Gmail dropped (it redrew the row): tick it again.
+        for (const r of rowsNow()) if (!dom.isRowChecked(r)) dom.setRowChecked(r, true);
+        let buttons = [];
+        const until = Date.now() + 2000;
+        while (Date.now() < until && (buttons = archiveButtons()).length === 0) await sleep(50);
+        diag.ticked = rowsNow().filter(dom.isRowChecked).length;
+        diag.buttons = buttons.length;
+        if (buttons.length === 0) break;
+        dom.realClick(buttons[0]);
+        diag.clicks += 1;
+        const gone = Date.now() + 4000;
+        while (Date.now() < gone && listed().length > 0) await sleep(100);
+      }
+      const left = listed();
+      paintLeaving([]);
+      if (left.length === 0) {
+        picked.clear();
+        autoPick = null;
+        forgetRows();
+        resync();
+        if (cursorRow) notifyMove();
+        return;
+      }
+      // Still there: leave them picked (amber), unticked, and say what was seen.
+      for (const r of rowsNow()) if (dom.isRowChecked(r)) dom.setRowChecked(r, false);
+      const n = left.length;
+      natemail.toast(
+        `Gmail didn't archive ${n === 1 ? "this thread" : n + " threads"}. They're still picked. ` +
+          `[report this: ticked ${diag.ticked}/${diag.want}, archive buttons ${diag.buttons}, clicks ${diag.clicks}]`,
+        { error: true, ms: 15000 }
+      );
+    } finally {
+      bulkBusy = false;
+      paintLeaving([]);
+    }
+  }
 })();
