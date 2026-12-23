@@ -149,3 +149,19 @@ test("addSplit can start with a raw search, and 'Other' is reserved", () => {
   const r = S.addSplit(base(), "Newsletters", "label:x");
   assert.deepStrictEqual(r.splits.find((s) => s.id === r.id).rules, [{ type: "query", value: "label:x" }]);
 });
+
+test("claimant: a thread stays out of splits behind the one that claims it", () => {
+  const splits = [
+    { id: "important", name: "Important", priority: 3, rules: [{ type: "query", value: "is:important" }] },
+    { id: "quo", name: "Quo", priority: 1, rules: [{ type: "sender", value: "Pat@Quo.com" }] },
+    { id: "dd", name: "Datadog", priority: 2, rules: [{ type: "domain", value: "datadoghq.com" }, { type: "involves", value: "help@x.com" }] },
+  ];
+  const who = ["pat@quo.com", "me@me.com"];
+  assert.strictEqual(S.claimant(splits, "important", who).id, "quo", "hidden on Important");
+  assert.strictEqual(S.claimant(splits, S.OTHER_ID, who).id, "quo", "hidden on Other");
+  assert.strictEqual(S.claimant(splits, "quo", who), null, "shown on its own split");
+  assert.strictEqual(S.claimant(splits, "dd", ["a@datadoghq.com", "pat@quo.com"]).id, "quo", "the earlier claim wins");
+  assert.strictEqual(S.claimant(splits, "important", ["a@datadoghq.com"]).id, "dd", "domain rule");
+  assert.strictEqual(S.claimant(splits, S.OTHER_ID, ["help@x.com"]).id, "dd", "involves rule");
+  assert.strictEqual(S.claimant(splits, S.OTHER_ID, ["a@notdatadoghq.com", "x@y.com"]), null, "no claim, no hiding");
+});

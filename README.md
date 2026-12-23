@@ -54,6 +54,12 @@ Don't delete or move the folder afterward. Chrome runs the extension from it.
   address is on; `Tab` switches to another person on the thread), type a split
   name, and press `Enter`. Type a new name to create a split on the spot. A
   sender lives in one split at a time, so this moves them if needed.
+- **One split per thread.** Gmail's search matches single messages and then
+  shows the whole thread, so a thread with a reply from someone else used to
+  show up in the new split and stay in the old one. natemail now leaves a
+  thread out of a split when the people listed on its row belong to a split
+  that claims first. It can only go by the names Gmail lists on the row, and
+  it can't judge raw-search rules.
 - **New split:** press `Shift+N`.
 - Edit splits in detail: right-click the natemail icon in Chrome's toolbar (or find it
   under the puzzle-piece icon), then **Options**.
@@ -112,15 +118,20 @@ the right (Shift+P turns the pane on).
 
 ## Archive
 
-`e` is your own key press and goes straight to Gmail, so the archive
-happens at once. natemail hides the thread in the same instant and makes
-sure only the threads it shows as selected are ticked.
+With nothing picked, `e` is your own key press and goes straight to Gmail,
+so the archive happens at once. natemail hides the thread in the same
+instant and makes sure only that thread is ticked.
+
+With threads picked (`s`), `e` ticks exactly the picked threads and clicks
+Gmail's own Archive button. Picked threads are amber in natemail; their
+Gmail checkboxes are ticked only at that moment, so picking doesn't disturb
+the reading pane.
 
 - Undo is Gmail's own: `z`, or the Undo link in Gmail's notice.
 - Gmail removes an archived thread from the list right away. If one is
-  still listed 10 seconds later, natemail tries once more with Gmail's
-  Archive button. If that fails too, the thread comes back, unticked, with
-  a message saying so.
+  still listed about 3 seconds later, natemail tries once more with Gmail's
+  Archive button. If it's still there 8 seconds after that, the thread
+  comes back, unticked, with a message saying so.
 
 ## Schedule a meeting
 
@@ -145,7 +156,7 @@ natemail does. Esc, or clicking somewhere else, stops the wait.
   on only at the moment an action needs it (`e`, `h`, `#`, a toolbar
   button), not on every move. Each tick makes Gmail redraw its toolbar, so
   moving and clicking no longer pay for two of those. Threads you pick
-  with `s` or the mouse are still ticked at once. Cmd+K → "Fast selection"
+  with `s` work the same way. Cmd+K → "Fast selection"
   turns it off.
 - **Preview opens at once** on a single step. Only a burst of moves waits
   for you to land.

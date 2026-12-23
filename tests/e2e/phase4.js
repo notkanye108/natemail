@@ -17,9 +17,13 @@ const { launch, check } = require('./harness');
   check((await toast('Datadog now')) === 'Datadog now includes anyone at @datadoghq.com', 'toast confirms the rule');
   await page.waitForSelector('[data-natemail-tab="datadog"]:not(.natemail-tab--empty)');
   check(true, 'Datadog tab is no longer empty');
+  // The fake Gmail lists every thread on every split, like a thread with a
+  // reply on it that slips past the search. natemail leaves it out here.
+  await page.waitForFunction(() => !document.querySelector('tr.zA').getClientRects().length);
+  check(true, 'the sorted thread is gone from this split, not left behind');
 
   // 2. Support row: any thread involving help@pylon.example
-  await page.keyboard.press('j'); await page.keyboard.press('j'); // row index 2 (Support, CEO)
+  await page.keyboard.press('j'); // row index 2 (Support, CEO); row 0 is hidden now
   await page.keyboard.press('Shift+S');
   await page.waitForSelector('.natemail-sort-who');
   check((await page.textContent('.natemail-sort-who')).includes('Tab: next address (1 of 2)'), 'Tab hint when the thread has 2 people');
@@ -33,7 +37,10 @@ const { launch, check } = require('./harness');
   check((await toast('Customer support now')) === 'Customer support now includes any thread with help@pylon.example', 'support rule uses "any thread with"');
 
   // 3. Move Datadog's domain into Quo
-  await page.keyboard.press('k'); await page.keyboard.press('k');
+  await page.click('[data-natemail-tab="datadog"]');
+  await page.waitForSelector('[data-natemail-tab="datadog"][aria-selected="true"]');
+  await page.waitForFunction(() => /Datadog/i.test((document.querySelector('tr.natemail-cursor') || {}).textContent || '') && document.querySelectorAll('tr.natemail-cursor').length === 1);
+  check(true, 'on its own split the thread is listed');
   await page.keyboard.press('Shift+S');
   await page.waitForSelector('.natemail-sort-who');
   await page.keyboard.press('2');
@@ -47,7 +54,10 @@ const { launch, check } = require('./harness');
   check(true, 'Datadog tab is empty again');
 
   // 4. gmail.com sender: domain option is off; create a new split from the picker
-  for (let i = 0; i < 5; i++) await page.keyboard.press('j');
+  await page.click('[data-natemail-tab="important"]');
+  await page.waitForSelector('[data-natemail-tab="important"][aria-selected="true"]');
+  await page.waitForTimeout(300);
+  for (let i = 0; i < 9; i++) await page.keyboard.press('j');
   await page.keyboard.press('Shift+S');
   await page.waitForSelector('.natemail-sort-who');
   check((await page.textContent('.natemail-sort-who')).startsWith('friend@gmail.com'), 'last row is the gmail.com friend');

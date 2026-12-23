@@ -102,6 +102,34 @@
     return ["in:inbox", own, ...excludes].join(" ");
   }
 
+  // ---- Whole threads, not single messages -----------------------------------
+  // Gmail's search matches single messages and then shows the whole thread.
+  // So "-from:alice" doesn't keep a thread out when anyone else replied on
+  // it: the reply matches, and the thread shows up in a second split. The
+  // search can't fix that, so the page does: a thread whose listed people
+  // match a rule of a split that claims first is left out of later splits.
+
+  // Does this rule claim a thread with these people on it? (Addresses as
+  // listed on the thread's row. Raw searches can't be judged from a row.)
+  function ruleClaims(rule, emails) {
+    const v = clean(rule.value).toLowerCase().replace(/^@/, "");
+    if (!v) return false;
+    if (rule.type === "sender" || rule.type === "involves") return emails.includes(v);
+    if (rule.type === "domain") return emails.some((e) => e.endsWith("@" + v));
+    return false;
+  }
+
+  // The split that claims this thread ahead of tab `tabId`, or null if the
+  // thread belongs on that tab.
+  function claimant(splits, tabId, emails) {
+    const list = (emails || []).map((e) => clean(e).toLowerCase());
+    for (const s of byPriority(splits)) {
+      if (s.id === tabId) return null;
+      if ((s.rules || []).some((r) => ruleClaims(r, list))) return s;
+    }
+    return null;
+  }
+
   // Tabs in display order, with "Other" added at the end.
   function tabs(splits) {
     return [
@@ -271,6 +299,7 @@
     addSplit,
     addRule,
     describeRule,
+    claimant,
   };
 
   if (typeof module !== "undefined" && module.exports) {

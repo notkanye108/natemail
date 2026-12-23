@@ -330,3 +330,8 @@ tr.zA.natemail-archiving {
   background: #a8dbff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
+
+/* A thread that belongs to a split ahead of this one (see claims.js). */
+tr.zA.natemail-claimed {
+  display: none !important;
+}
